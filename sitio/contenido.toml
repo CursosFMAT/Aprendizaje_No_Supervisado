@@ -151,7 +151,9 @@ temas = [
   "Tipos de matriz de covarianza.",
   "Selección de modelo con BIC y AIC.",
 ]
-laboratorio = "comparación de GMM y k-medias en datos con grupos elípticos."
+laboratorio = """demostración con el conjunto Iris y scikit-learn: ajuste de la mezcla, \
+asignaciones suaves, comparación de los tipos de covarianza, elección de K con BIC y AIC, y \
+comparación con k-medias en grupos elípticos. Incluido en la presentación y en el notebook."""
 
 [[sesiones]]
 numero = 5
