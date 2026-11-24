@@ -165,7 +165,10 @@ temas = [
   "Agrupamiento espectral: grafo de similitud y laplaciano.",
   "Grupos no convexos y de densidad variable.",
 ]
-laboratorio = "comparación de DBSCAN, HDBSCAN y agrupamiento espectral en formas no convexas."
+laboratorio = """demostración con datos sintéticos (lunas, círculos y grupos de densidades \
+distintas con ruido): elección de ε con la gráfica de k-distancia, límites de DBSCAN con densidades \
+distintas, y comparación de k-medias, DBSCAN, HDBSCAN y agrupamiento espectral. Incluido en la \
+presentación y en el notebook."""
 
 [[sesiones]]
 numero = 6
