@@ -181,6 +181,9 @@ temas = [
   "Estabilidad de los agrupamientos (remuestreo).",
   "Perfilado de grupos y comunicación de resultados.",
 ]
+laboratorio = """demostración con el conjunto Wine: elección de k con índices internos, \
+comparación de algoritmos, estabilidad por remuestreo, perfil de los grupos y reglas de un árbol \
+de decisión. Incluido en la presentación y en el notebook."""
 entrega = "miniproyecto 1, algoritmos de agrupamiento (30 %)."
 
 [[sesiones]]

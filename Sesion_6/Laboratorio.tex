@@ -1,0 +1,152 @@
+% =====================================================================
+%  Laboratorio de la Sesión 6: validación y perfilado de grupos con Wine
+%  Se incluye desde Sesion6-Validacion.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_validacion.ipynb
+% =====================================================================
+\section{Laboratorio: validación y perfilado con Wine}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 1: datos y elección de $k$ con índices internos}
+\begin{lstlisting}
+import numpy as np, pandas as pd
+from sklearn.datasets import load_wine
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score
+
+wine = load_wine()                       # 178 vinos, 13 medidas quimicas, 3 cultivares
+X = StandardScaler().fit_transform(wine.data)   # unidades muy distintas: hay que estandarizar
+for k in range(2, 9):
+    z = KMeans(k, n_init=10, random_state=0).fit_predict(X)
+    print(k, silhouette_score(X, z), davies_bouldin_score(X, z), calinski_harabasz_score(X, z))
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}{Paso 1: los índices internos}
+  \centering
+  \includegraphics[width=0.95\textwidth]{lab_indices}\\[6pt]
+  \raggedright
+  {Los tres índices eligen $k=3$ (silueta 0.28, Davies-Bouldin 1.39, Calinski-Harabasz 70.9).
+  La silueta es baja: los grupos existen, pero no están muy separados. Hay que confirmar con
+  otros criterios.}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 2: comparar algoritmos con $k=3$}
+\begin{lstlisting}
+from sklearn.cluster import AgglomerativeClustering
+from sklearn.mixture import GaussianMixture
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+modelos = {"k-medias": KMeans(3, n_init=10, random_state=0),
+           "Ward": AgglomerativeClustering(3, linkage="ward"),
+           "Promedio": AgglomerativeClustering(3, linkage="average"),
+           "GMM": GaussianMixture(3, n_init=10, random_state=0)}
+\end{lstlisting}
+  \centering
+  \small
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    & \textbf{Tamaños} & \textbf{Silueta} & \textbf{DB} & \textbf{CH} & & \textbf{ARI} & \textbf{NMI}\\
+    \midrule
+    k-medias & 65, 51, 62 & 0.28 & 1.39 & 70.9 & & 0.90 & 0.88 \\
+    Ward     & 58, 56, 64 & 0.28 & 1.42 & 67.6 & & 0.79 & 0.79 \\
+    Promedio & 174, 1, 3  & 0.16 & \alert{1.03} & 4.0 & & -0.01 & 0.02 \\
+    GMM      & 51, 63, 64 & 0.28 & 1.39 & 70.7 & & 0.88 & 0.86 \\
+    \bottomrule
+  \end{tabular}\\[4pt]
+  \raggedright
+  \begin{itemize}
+    \item ARI y NMI contra el cultivar: sólo para evaluar; los modelos no lo usan.
+    \item El enlace promedio deja casi todo en un grupo, y aun así tiene el \textbf{mejor} Davies-Bouldin:
+          dos grupos diminutos y alejados hacen pequeña la razón. La silueta y CH sí lo detectan.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 3: estabilidad por remuestreo}
+\begin{lstlisting}
+def estabilidad(X, k, B=50, f=0.8, semilla=0):
+    rng, n, r = np.random.default_rng(semilla), len(X), []
+    for b in range(B):
+        i = rng.choice(n, int(f * n), replace=False)
+        j = rng.choice(n, int(f * n), replace=False)
+        m1 = KMeans(k, n_init=10, random_state=b).fit(X[i])
+        m2 = KMeans(k, n_init=10, random_state=1000 + b).fit(X[j])
+        r.append(adjusted_rand_score(m1.predict(X), m2.predict(X)))
+    return np.array(r)
+\end{lstlisting}
+  \begin{columns}[c]
+    \column{0.48\textwidth}
+    \includegraphics[width=0.75\textwidth]{lab_estabilidad}
+    \column{0.5\textwidth}
+    \small
+    \begin{itemize}
+      \item $k=3$ es el más estable: ARI medio 0.96 entre submuestras, mínimo 0.87.
+      \item $k=2$ es inestable (media 0.69, mínimo 0.35): cada submuestra junta dos de los tres grupos de manera distinta.
+      \item Con $k \ge 4$ la estabilidad baja: se parten grupos reales de forma arbitraria.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 4: perfil de los grupos}
+  \begin{columns}[c]
+    \column{0.46\textwidth}
+    \includegraphics[width=\textwidth]{lab_perfil}
+    \column{0.52\textwidth}
+    \small
+    Medias estandarizadas por grupo (k-medias, $k=3$):
+    \begin{itemize}
+      \item \textbf{Grupo 2} (62 vinos): mucha prolina ($+1.1$), flavonoides ($+1.0$) y alcohol ($+0.8$).
+            Medias originales: prolina 1100, alcohol 13.7.
+      \item \textbf{Grupo 1} (51 vinos): color intenso ($+0.9$), mucho ácido málico ($+0.9$);
+            pocos flavonoides ($-1.2$), tono bajo ($-1.2$) y OD280/OD315 bajo ($-1.3$).
+      \item \textbf{Grupo 0} (65 vinos): menos alcohol ($-0.9$, media 12.3), color poco intenso
+            ($-0.9$) y poca prolina ($-0.8$).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 5: reglas que describen los grupos}
+\begin{lstlisting}
+from sklearn.tree import DecisionTreeClassifier, export_text
+z = KMeans(3, n_init=10, random_state=0).fit_predict(X)
+arbol = DecisionTreeClassifier(max_depth=2, random_state=0).fit(wine.data, z)  # unidades originales
+print(export_text(arbol, feature_names=wine.feature_names))
+print((arbol.predict(wine.data) == z).mean())
+\end{lstlisting}
+  \begin{columns}[c]
+    \column{0.52\textwidth}
+    \small
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      \textbf{Regla} & \textbf{Grupo}\\
+      \midrule
+      prolina $\le 755$ y OD280/OD315 $\le 2.19$ & 1 \\
+      prolina $\le 755$ y OD280/OD315 $> 2.19$ & 0 \\
+      prolina $> 755$ y flavonoides $\le 2.17$ & 1 \\
+      prolina $> 755$ y flavonoides $> 2.17$ & 2 \\
+      \bottomrule
+    \end{tabular}
+    \column{0.45\textwidth}
+    \small
+    \begin{itemize}
+      \item Tres variables y dos niveles reproducen el grupo del 94\,\% de los vinos.
+      \item Coincide con el perfil: prolina separa el grupo 2; los fenoles (OD280, flavonoides)
+            separan el grupo 1.
+    \end{itemize}
+  \end{columns}
+  \vspace{4pt}
+  {\small Contra el cultivar (que no se usó): el grupo 0 es el cultivar 1 completo (65 vinos); el grupo 1 tiene
+  los 48 del cultivar 2 y 3 del cultivar 1; el grupo 2, los 59 del cultivar 0 y 3 del cultivar 1.}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item Silueta, Davies-Bouldin, Calinski-Harabasz y la estabilidad coinciden en $k=3$:
+          una elección respaldada por cuatro criterios.
+    \item Un solo índice puede engañar: Davies-Bouldin prefiere una partición inútil (174, 1, 3).
+          Hay que mirar también los tamaños de los grupos.
+    \item La estabilidad distingue $k=3$ con claridad (0.96 contra 0.69 y 0.79 para $k=2$ y $k=4$).
+    \item El perfil estandarizado y un árbol de dos niveles convierten los grupos en descripciones
+          químicas que un enólogo puede discutir.
+    \item Los grupos coinciden casi por completo con los cultivares (ARI 0.90), aunque nunca se usaron.
+  \end{itemize}
+\end{frame}

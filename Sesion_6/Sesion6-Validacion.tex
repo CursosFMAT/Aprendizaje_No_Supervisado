@@ -1,0 +1,486 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 6: Validación e interpretación de agrupamientos
+%  Unidad 1: Algoritmos de agrupamiento
+%  Compilar con: latexmk -pdf Sesion6-Validacion.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+
+\title[Sesión 6: Validación]{Sesión 6: Validación e interpretación de agrupamientos}
+\subtitle{Aprendizaje No Supervisado --- Unidad 1: Algoritmos de agrupamiento}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 6}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item ¿Cómo sabemos si un agrupamiento es bueno?
+      \item Índices internos: silueta, Davies-Bouldin, Calinski-Harabasz
+      \item Índices externos: ARI e información mutua normalizada
+      \item Estabilidad de los agrupamientos
+      \item Perfilado de grupos y comunicación de resultados
+      \item Laboratorio: validación y perfilado con Wine
+    \end{enumerate}
+    \vspace{4pt}
+    \textbf{Actividad:} entrega del miniproyecto 1.
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Calcular e interpretar los índices internos y externos
+        \item Reconocer sus sesgos
+        \item Medir la estabilidad de una partición
+        \item Describir los grupos en términos de las variables originales
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{¿Cómo sabemos si un agrupamiento es bueno?}
+% =====================================================================
+
+\begin{frame}{Problema detonador: cuatro respuestas para los mismos datos}
+  \centering
+  \includegraphics[width=0.95\textwidth]{detonador}
+  \begin{itemize}
+    \item Todo algoritmo de agrupamiento devuelve una partición, haya o no estructura en los datos.
+    \item Con $k=2, 3, 4, 6$ obtenemos cuatro particiones distintas. ¿Cuál describe mejor los datos?
+    \item No hay etiquetas para comparar: necesitamos criterios que usen sólo los datos.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Cuatro formas de validar}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Validación interna}
+      Usa sólo los datos y la partición: ¿los grupos son compactos y están separados?
+      (silueta, Davies-Bouldin, Calinski-Harabasz).
+    \end{block}
+    \begin{block}{Validación externa}
+      Compara con una partición de referencia: ¿coincide con las clases conocidas?
+      (ARI, NMI). Sólo para evaluar métodos o en estudios con etiquetas.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Validación relativa}
+      Compara varias particiones (distintos $k$ o algoritmos) con el mismo índice y elige la mejor.
+    \end{block}
+    \begin{block}{Estabilidad}
+      ¿Se obtiene la misma partición con datos ligeramente distintos?
+    \end{block}
+  \end{columns}
+  \vspace{4pt}
+  \begin{alertblock}{Y al final}
+    Un agrupamiento válido también debe ser \textbf{interpretable} y útil para el problema.
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{Índices internos}
+% =====================================================================
+
+\begin{frame}{Coeficiente de silueta}
+  Para cada punto $i$ de un grupo $C$:
+  \[
+    a(i) = \frac{1}{|C|-1}\sum_{j \in C,\, j \ne i} d(i,j),
+    \qquad
+    b(i) = \min_{C' \ne C} \frac{1}{|C'|}\sum_{j \in C'} d(i,j),
+    \qquad
+    s(i) = \frac{b(i) - a(i)}{\max\{a(i), b(i)\}} .
+  \]
+  \begin{itemize}
+    \item $a(i)$: distancia promedio a su grupo; $b(i)$: al grupo vecino más cercano.
+    \item $s(i) \in [-1, 1]$: cerca de 1, bien asignado; cerca de 0, en la frontera; negativo, mal asignado.
+    \item La silueta de la partición es el promedio de $s(i)$. Costo: $O(n^2)$ distancias.
+  \end{itemize}
+  \begin{exampleblock}{Ejemplo en una dimensión: grupos $\{1, 2, 3\}$ y $\{7, 8\}$}
+    \small Punto 3: $a = (2+1)/2 = 1.5$, \ $b = (4+5)/2 = 4.5$, \ $s = 3/4.5 = 0.67$.
+    Punto 7: $a = 1$, \ $b = (6+5+4)/3 = 5$, \ $s = 0.8$. Media de los cinco puntos: 0.78.
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}{La gráfica de silueta}
+  \centering
+  \includegraphics[width=0.7\textwidth]{grafica_silueta}
+  \begin{itemize}
+    \item Cada barra horizontal es un punto, ordenado dentro de su grupo.
+    \item Con $k=4$ (los grupos reales) todos los grupos tienen siluetas altas y no hay valores
+          negativos: silueta media 0.66.
+    \item Con $k=6$ se parten grupos reales: la silueta media baja a 0.45 y aparecen 6 puntos negativos.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Davies-Bouldin y Calinski-Harabasz}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Davies-Bouldin (menor es mejor)}
+      \[
+        DB = \frac{1}{K}\sum_{k=1}^{K} \max_{j \ne k} \frac{s_k + s_j}{\|\muv_k - \muv_j\|}
+      \]
+      $s_k$: distancia promedio de los puntos del grupo $k$ a su centroide.
+      Compara cada grupo con su vecino más parecido: dispersión contra separación. Mínimo 0.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Calinski-Harabasz (mayor es mejor)}
+      \[
+        CH = \frac{\operatorname{tr}(B)/(K-1)}{\operatorname{tr}(W)/(n-K)}
+      \]
+      $W$: dispersión dentro de los grupos (la inercia de k-medias); $B$: dispersión entre los
+      centroides. Es una razón $F$, como en el análisis de varianza.
+    \end{block}
+  \end{columns}
+  \vspace{6pt}
+  \begin{itemize}
+    \item Los dos usan centroides: suponen implícitamente grupos convexos.
+    \item Son baratos: $O(nK)$ una vez calculados los centroides.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Elegir $k$ con los índices internos}
+  \centering
+  \includegraphics[width=0.95\textwidth]{indices_k}
+  \begin{itemize}
+    \item k-medias con $k = 2, \dots, 8$ sobre los datos del problema detonador.
+    \item Los tres índices eligen $k=4$, el número de grupos con que se generaron los datos.
+    \item Cuando los índices no coinciden, no hay un $k$ claro: conviene reportarlo, no ocultarlo.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Los índices internos tienen sesgos}
+  \centering
+  \includegraphics[width=0.58\textwidth]{silueta_lunas}
+  \begin{itemize}
+    \item En las lunas de la Sesión 5, la silueta prefiere a k-medias (0.49) sobre DBSCAN (0.33),
+          aunque DBSCAN recupera las lunas (ARI 1.00). Davies-Bouldin y Calinski-Harabasz también
+          prefieren a k-medias.
+    \item Miden compacidad y separación \textbf{alrededor de un centro}: premian los grupos convexos.
+          Para métodos por densidad hay índices específicos (por ejemplo, DBCV).
+  \end{itemize}
+  \begin{alertblock}{Regla}
+    Un índice interno es otro criterio de agrupamiento: sólo compara bien particiones del mismo tipo.
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{Índices externos}
+% =====================================================================
+
+\begin{frame}{Comparar dos particiones: la tabla de contingencia}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    Partición de referencia $U$ (clases) y partición obtenida $V$ (grupos):
+    \begin{itemize}
+      \item $n_{ij}$: puntos en la clase $i$ y el grupo $j$;
+      \item $a_i = \sum_j n_{ij}$, \ $b_j = \sum_i n_{ij}$.
+    \end{itemize}
+    \vspace{4pt}
+    \textbf{Índice de Rand}: fracción de los $\binom{n}{2}$ pares de puntos en que las particiones
+    \emph{coinciden} (juntos en ambas o separados en ambas).
+    \column{0.46\textwidth}
+    \begin{exampleblock}{Ejemplo: 6 puntos}
+      $U = (0,0,0,1,1,1)$, \ $V = (0,0,1,1,1,1)$
+      \vspace{4pt}
+      \centering
+      \begin{tabular}{@{}lcc|c@{}}
+        & $V{=}0$ & $V{=}1$ & $a_i$\\
+        \midrule
+        $U{=}0$ & 2 & 1 & 3\\
+        $U{=}1$ & 0 & 3 & 3\\
+        \midrule
+        $b_j$ & 2 & 4 & 6\\
+      \end{tabular}
+      \par\vspace{4pt}\raggedright
+      Coinciden en 10 de los 15 pares: $RI = 0.67$.
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Índice de Rand ajustado (ARI)}
+  El índice de Rand no vale 0 para particiones al azar. El ARI lo corrige por azar:
+  \[
+    ARI = \frac{\sum_{ij}\binom{n_{ij}}{2} - E}{\tfrac12\Big[\sum_i \binom{a_i}{2} + \sum_j \binom{b_j}{2}\Big] - E},
+    \qquad
+    E = \frac{\sum_i \binom{a_i}{2}\sum_j \binom{b_j}{2}}{\binom{n}{2}} .
+  \]
+  \begin{itemize}
+    \item $ARI = 1$: particiones idénticas (sin importar los nombres de los grupos).
+    \item $ARI \approx 0$: no mejor que el azar; puede ser negativo.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{exampleblock}{En el ejemplo}
+    $\sum_{ij}\binom{n_{ij}}{2} = 1 + 0 + 0 + 3 = 4$, \
+    $\sum_i\binom{a_i}{2} = 6$, \ $\sum_j\binom{b_j}{2} = 7$, \
+    $E = 6 \cdot 7 / 15 = 2.8$.
+    \[
+      ARI = \frac{4 - 2.8}{\tfrac12(6+7) - 2.8} = \frac{1.2}{3.7} = 0.32 \qquad (RI = 0.67).
+    \]
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}{Información mutua normalizada (NMI)}
+  \[
+    I(U;V) = \sum_{i,j} \frac{n_{ij}}{n} \log \frac{n\, n_{ij}}{a_i\, b_j},
+    \qquad
+    NMI = \frac{I(U;V)}{\tfrac12\big[H(U) + H(V)\big]} .
+  \]
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \includegraphics[width=\textwidth]{externos_azar}
+    \column{0.48\textwidth}
+    \small
+    \begin{itemize}
+      \item $NMI \in [0,1]$: cuánta información sobre las clases da conocer el grupo.
+            En el ejemplo de 6 puntos, 0.48.
+      \item Particiones al azar contra 3 clases de 100 puntos: el RI sube a 0.66 con
+            50 grupos; el ARI se queda en 0; el NMI sube poco a poco (0.08).
+      \item Si se comparan particiones con números de grupos muy distintos, conviene la versión
+            ajustada por azar (AMI).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Cuidado con las etiquetas}
+  \begin{itemize}
+    \item Las clases conocidas son \emph{una} partición posible, no la única correcta: en Iris,
+          dos grupos (setosa contra el resto) también son una respuesta razonable.
+    \item Un agrupamiento puede encontrar una estructura distinta de las clases y ser valioso
+          (por ejemplo, subtipos dentro de una clase).
+    \item Si hay etiquetas para todo el conjunto, el problema probablemente es de clasificación.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Usos legítimos de los índices externos}
+    \begin{itemize}
+      \item Comparar algoritmos en datos de prueba con estructura conocida (como en las sesiones 2 a 5).
+      \item Comparar dos agrupamientos entre sí (estabilidad, o k-medias contra Ward).
+      \item Validar con una pequeña muestra etiquetada por expertos.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Estabilidad de los agrupamientos}
+% =====================================================================
+
+\begin{frame}{Estabilidad por remuestreo}
+  \textbf{Idea}: si los grupos son reales, deben reaparecer con otra muestra de la misma población.
+  \begin{columns}[c]
+    \column{0.57\textwidth}
+    \begin{enumerate}
+      \item Tomar dos submuestras al azar (por ejemplo, 80\,\% de los datos cada una).
+      \item Agrupar cada una con el mismo algoritmo y el mismo $k$.
+      \item Asignar \textbf{todos} los puntos con cada modelo (\texttt{predict}) y comparar las dos
+            particiones con el ARI.
+      \item Repetir $B$ veces (por ejemplo, 50) y resumir: media, dispersión, mínimo.
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \centering
+    \begin{tikzpicture}[node distance=4mm and 1mm, >={Stealth[length=2mm]}, every node/.style={font=\scriptsize, minimum height=6mm}]
+      \node[caja] (X) {Datos $X$};
+      \node[caja, below left=of X] (A) {Muestra 1};
+      \node[caja, below right=of X] (B) {Muestra 2};
+      \node[caja, below=of A] (MA) {Modelo 1};
+      \node[caja, below=of B] (MB) {Modelo 2};
+      \node[caja, below=31mm of X, fill=naranja!15, draw=naranja] (ari) {ARI en todo $X$};
+      \draw[->] (X) -- (A); \draw[->] (X) -- (B);
+      \draw[->] (A) -- (MA); \draw[->] (B) -- (MB);
+      \draw[->] (MA) -- (ari); \draw[->] (MB) -- (ari);
+    \end{tikzpicture}
+  \end{columns}
+  \vspace{6pt}
+  \begin{itemize}
+    \item Se compara la estabilidad entre valores de $k$: el adecuado suele ser el más estable.
+    \item Sin \texttt{predict} (jerárquico, DBSCAN) se compara en los puntos comunes a las dos submuestras.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lo que la estabilidad sí y no dice}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Sí dice}
+      \begin{itemize}
+        \item Si el resultado depende del azar (inicialización, muestra).
+        \item Qué valores de $k$ producen particiones reproducibles.
+        \item Qué puntos cambian de grupo con frecuencia: los de la frontera.
+      \end{itemize}
+    \end{exampleblock}
+    \column{0.48\textwidth}
+    \begin{alertblock}{No dice}
+      \begin{itemize}
+        \item Que los grupos sean correctos: un algoritmo puede equivocarse siempre igual.
+        \item Por ejemplo, $k=1$ es perfectamente estable y no informa nada.
+        \item Con simetrías (un grupo grande y uniforme), varias particiones son igual de buenas y la estabilidad es baja.
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+  \vspace{6pt}
+  \begin{block}{En la práctica}
+    Combinar: índices internos + estabilidad + interpretación. Ninguno basta solo.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Perfilado de grupos y comunicación de resultados}
+% =====================================================================
+
+\begin{frame}{Perfilar: describir cada grupo con las variables originales}
+  \begin{itemize}
+    \item \textbf{Tamaño} de cada grupo: grupos minúsculos suelen ser ruido o atípicos.
+    \item \textbf{Perfil de medias}: media de cada variable por grupo, en unidades originales y
+          estandarizada (cuántas desviaciones estándar se aleja de la media general).
+          Se presenta como un mapa de calor.
+    \item \textbf{Distribuciones}: diagramas de caja por grupo para las variables que más los distinguen.
+    \item \textbf{Variables discriminantes}: las de mayor diferencia entre grupos (por ejemplo, la razón $F$
+          de un análisis de varianza por variable).
+    \item \textbf{Árbol de decisión sustituto}: entrenar un árbol poco profundo que prediga el grupo; sus reglas
+          describen los grupos en lenguaje del problema.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Cuidado}
+    Las pruebas estadísticas de diferencia entre grupos dan valores $p$ pequeños casi siempre: los grupos
+    se construyeron para ser distintos. Sirven para ordenar variables, no para ``confirmar'' los grupos.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Comunicar los resultados}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Qué reportar}
+      \begin{itemize}
+        \item Preprocesamiento: variables, escalamiento, tratamiento de faltantes.
+        \item Algoritmo, parámetros y cómo se eligieron.
+        \item Índices internos y estabilidad para los $k$ considerados.
+        \item Tamaño y perfil de cada grupo, con un nombre descriptivo.
+        \item Limitaciones: grupos poco separados, puntos ambiguos.
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Cómo mostrarlo}
+      \begin{itemize}
+        \item Mapa de calor del perfil estandarizado.
+        \item Proyección en 2D (PCA, Sesión 7) coloreada por grupo.
+        \item Reglas cortas del árbol sustituto.
+        \item Ejemplos representativos (los más cercanos a cada centro).
+      \end{itemize}
+    \end{block}
+    \begin{alertblock}{Evitar}
+      Presentar los grupos como ``tipos naturales'' o dar más decimales de los que la estabilidad justifica.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Validación en scikit-learn}
+\begin{lstlisting}
+from sklearn.metrics import (silhouette_score, silhouette_samples,
+                             davies_bouldin_score, calinski_harabasz_score,
+                             adjusted_rand_score, normalized_mutual_info_score,
+                             adjusted_mutual_info_score)
+
+silhouette_score(X, etiquetas)            # media de s(i); silhouette_samples da cada s(i)
+davies_bouldin_score(X, etiquetas)        # menor es mejor
+calinski_harabasz_score(X, etiquetas)     # mayor es mejor
+
+adjusted_rand_score(clases, etiquetas)    # simetrico: el orden no importa
+normalized_mutual_info_score(clases, etiquetas)
+adjusted_mutual_info_score(clases, etiquetas)
+
+from sklearn.tree import DecisionTreeClassifier, export_text
+arbol = DecisionTreeClassifier(max_depth=2).fit(X_original, etiquetas)
+print(export_text(arbol, feature_names=nombres))   # reglas que describen los grupos
+\end{lstlisting}
+  {\small Con ruido de DBSCAN o HDBSCAN (etiqueta $-1$), los índices internos suelen calcularse
+  sin los puntos de ruido, y hay que reportar cuántos son.}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item Todo algoritmo devuelve grupos: hay que validarlos antes de interpretarlos.
+    \item Índices internos (silueta, Davies-Bouldin, Calinski-Harabasz): compacidad y separación;
+          premian grupos convexos y pueden engañarse.
+    \item Índices externos (ARI, NMI): comparan con una referencia; el ARI está corregido por azar.
+    \item Estabilidad: un buen agrupamiento se reproduce con otras muestras, aunque estable no
+          significa correcto.
+    \item Perfilado: medias estandarizadas, distribuciones y reglas de un árbol convierten los
+          grupos en conclusiones útiles.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión}
+    Unidad 2: reducción de dimensionalidad. Análisis de componentes principales (PCA).
+  \end{block}
+\end{frame}
+
+\end{document}
