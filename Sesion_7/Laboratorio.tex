@@ -1,0 +1,135 @@
+% =====================================================================
+%  Laboratorio de la Sesión 7: PCA con NumPy, paso a paso (conjunto Wine)
+%  Se incluye desde Sesion7-PCA.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_pca.ipynb
+% =====================================================================
+\section{Laboratorio: PCA con NumPy}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 1: datos y estandarización}
+\begin{lstlisting}
+import numpy as np
+from sklearn.datasets import load_wine
+
+wine = load_wine()
+X = wine.data                                   # 178 x 13, unidades distintas
+Xs = (X - X.mean(axis=0)) / X.std(axis=0)       # estandarizar: media 0, desviacion 1
+n, d = Xs.shape
+\end{lstlisting}
+  \begin{itemize}
+    \item Mismos datos que en la Sesión 6. La prolina vale cientos y el tono alrededor de 1:
+          sin estandarizar, la prolina dominaría (lámina ``La escala importa'').
+    \item Tras estandarizar, cada variable aporta varianza 1 (con \texttt{std} de NumPy, que divide entre $n$).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 2: PCA por eigendescomposición}
+\begin{lstlisting}
+S = Xs.T @ Xs / (n - 1)                    # matriz de covarianza 13 x 13
+lam, U = np.linalg.eigh(S)                 # eigenvalores en orden ascendente
+orden = np.argsort(lam)[::-1]              # de mayor a menor
+lam, U = lam[orden], U[:, orden]
+print(lam.round(2), lam.sum(), np.trace(S))
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item Eigenvalores: 4.73, 2.51, 1.45, 0.92, 0.86, 0.65, 0.55, 0.35, 0.29, 0.25, 0.23, 0.17, 0.10.
+    \item Suman 13.07, igual a la traza de $\Sm$ (es $13 \cdot 178/177$: la estandarización dividió entre $n$
+          y la covarianza entre $n-1$).
+    \item La primera componente explica $4.73/13.07 = 36$\,\%; las dos primeras, 55\,\%; las cinco primeras, 80\,\%.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 3: PCA por SVD}
+\begin{lstlisting}
+W, sigma, Vt = np.linalg.svd(Xs, full_matrices=False)   # Xs ya esta centrada
+lam_svd = sigma**2 / (n - 1)
+print(np.allclose(lam_svd, lam))                       # True
+print(np.allclose(np.abs(Vt), np.abs(U.T)))            # True: iguales salvo el signo
+Z = Xs @ Vt.T                                          # puntuaciones (178 x 13)
+print(np.allclose(Z, W * sigma))                       # True: Z = W Sigma
+print(np.allclose(np.cov(Z, rowvar=False), np.diag(lam)))   # True: no correlacionadas
+\end{lstlisting}
+  \begin{itemize}
+    \item Los dos caminos dan los mismos eigenvalores y las mismas direcciones, salvo el signo de cada una.
+    \item Las puntuaciones tienen covarianza diagonal: las nuevas variables no están correlacionadas,
+          y la varianza de cada una es su eigenvalor.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 4: comparar con scikit-learn}
+\begin{lstlisting}
+from sklearn.decomposition import PCA
+pca = PCA().fit(Xs)
+print(np.allclose(pca.explained_variance_, lam))                 # True
+print(np.allclose(np.abs(pca.components_), np.abs(Vt)))          # True
+print(pca.explained_variance_ratio_[:2].round(3))                # [0.362 0.192]
+\end{lstlisting}
+  \begin{itemize}
+    \item \texttt{components\_} son las filas de $\mathbf{V}^\top$; \texttt{explained\_variance\_}, los
+          eigenvalores $\lambda_j$.
+    \item scikit-learn usa la SVD y fija el signo con una convención propia: al comparar implementaciones
+          hay que comparar valores absolutos (o alinear los signos).
+    \item Nuestra implementación de unas cuantas líneas reproduce la de la biblioteca.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 5: error de reconstrucción}
+\begin{lstlisting}
+for k in [1, 2, 3, 5, 8]:
+    Vk = Vt[:k].T                              # 13 x k
+    Xs_hat = Xs @ Vk @ Vk.T                    # proyectar y reconstruir
+    J = ((Xs - Xs_hat)**2).sum() / (n - 1)
+    print(k, J.round(4), lam[k:].sum().round(4))
+\end{lstlisting}
+  \begin{columns}[c]
+    \column{0.62\textwidth}
+    \includegraphics[width=\textwidth]{lab_varianza}
+    \column{0.36\textwidth}
+    \small
+    \begin{tabular}{@{}ccc@{}}
+      \toprule
+      $k$ & $J_k$ & $\sum_{j>k}\lambda_j$\\
+      \midrule
+      1 & 8.34 & 8.34\\
+      2 & 5.83 & 5.83\\
+      3 & 4.38 & 4.38\\
+      5 & 2.59 & 2.59\\
+      8 & 1.04 & 1.04\\
+      \bottomrule
+    \end{tabular}\\[4pt]
+    El error medido coincide con la suma de los eigenvalores descartados.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 6: interpretar las dos primeras componentes}
+  \begin{columns}[c]
+    \column{0.48\textwidth}
+    \includegraphics[width=\textwidth]{lab_cargas}
+    \column{0.5\textwidth}
+    \small
+    \begin{itemize}
+      \item \textbf{Componente 1} (36\,\%): flavonoides, fenoles totales, OD280/OD315 y proantocianinas
+            con carga positiva; fenoles no flavonoides, ácido málico y alcalinidad de la ceniza, negativa.
+            Es un eje de ``riqueza en fenoles''.
+      \item \textbf{Componente 2} (19\,\%): intensidad de color, alcohol, prolina, ceniza y magnesio;
+            el tono, en sentido contrario.
+      \item En la figura del problema detonador, la componente 1 separa el cultivar 0 del 2,
+            y la componente 2 separa el cultivar 1 de los otros dos.
+      \item Lectura detallada de cargas y biplots: Sesión 8.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item PCA cabe en unas cuantas líneas de NumPy: centrar (y estandarizar), descomponer, ordenar y proyectar.
+    \item La eigendescomposición de $\Sm$ y la SVD de los datos dan el mismo resultado, salvo signos;
+          también coinciden con scikit-learn.
+    \item Las puntuaciones son variables no correlacionadas cuyas varianzas son los eigenvalores.
+    \item El error de reconstrucción es exactamente la suma de los eigenvalores descartados:
+          con 2 de 13 componentes se conserva el 55\,\% de la varianza.
+    \item Las cargas dan significado a las componentes: aquí, fenoles en la primera y color, alcohol y
+          prolina en la segunda.
+  \end{itemize}
+\end{frame}

@@ -1,0 +1,240 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Miniproyecto 1: comparación de algoritmos
+%  de agrupamiento con el conjunto Seeds (UCI)
+%  Unidad 1: Algoritmos de agrupamiento. Entrega: sesión 6. Peso: 30 %
+%  Compilar con: latexmk -pdf Miniproyecto1-Agrupamiento.tex
+% =====================================================================
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+\usepackage[letterpaper,margin=2.2cm,top=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\usepackage[table]{xcolor}
+\usepackage{array,tabularx,booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{filaclara}{HTML}{EAF1FB}
+\definecolor{fondocod}{HTML}{F4F6F9}
+
+\titleformat{\section}{\color{marino}\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\color{azul}\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+\setlist{topsep=2pt,itemsep=1pt}
+
+\lstset{language=Python, basicstyle=\ttfamily\small, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, keywordstyle=\color{marino}\bfseries,
+  stringstyle=\color{naranja}, commentstyle=\color{gray}\itshape, showstringspaces=false,
+  columns=fullflexible, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1}
+
+\newcommand{\hd}[1]{\leavevmode\color{white}\textbf{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+\begin{center}
+  {\color{marino}\Large\bfseries Miniproyecto 1: comparación de algoritmos de agrupamiento}\\[4pt]
+  {\large Aprendizaje No Supervisado --- Maestría en Inteligencia Artificial, FMAT}\\[2pt]
+  Unidad 1: Algoritmos de agrupamiento
+\end{center}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{0.9\textwidth}{|>{\columncolor{filaclara}\bfseries}l|X|}
+  \hline
+  Conjunto de datos & Seeds (UCI Machine Learning Repository) \\ \hline
+  Producto          & Un notebook de Jupyter ejecutado \\ \hline
+  Modalidad         & Individual \\ \hline
+  Entrega           & Sesión 6 \\ \hline
+  Peso              & 30\,\% de la calificación del curso \\ \hline
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Objetivo}
+
+Comparar de forma rigurosa los algoritmos de agrupamiento vistos en la Unidad 1 sobre un mismo
+conjunto de datos reales, relacionar su desempeño con los supuestos de cada método y recomendar,
+con argumentos, el agrupamiento más adecuado. El trabajo debe seguir el flujo completo:
+exploración, preprocesamiento, elección del número de grupos, ajuste de los modelos, validación
+interna, estabilidad, validación externa e interpretación de los grupos.
+
+% ---------------------------------------------------------------------
+\section{Datos}
+
+El conjunto \textbf{Seeds} contiene medidas geométricas de 210 granos de trigo de tres variedades
+(Kama, Rosa y Canadian; 70 granos de cada una), obtenidas de imágenes de rayos X
+(Charytanowicz et al., 2010). No tiene valores faltantes.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\rowcolors{2}{filaclara}{white}
+\begin{tabular}{|l|l|}
+  \hline
+  \rowcolor{marino}\hd{Columna} & \hd{Descripción} \\ \hline
+  1 & Área $A$ \\
+  2 & Perímetro $P$ \\
+  3 & Compacidad $C = 4\pi A / P^2$ \\
+  4 & Largo del grano \\
+  5 & Ancho del grano \\
+  6 & Coeficiente de asimetría \\
+  7 & Largo del surco del grano \\
+  8 & Variedad (1 = Kama, 2 = Rosa, 3 = Canadian) \\ \hline
+\end{tabular}
+\end{center}
+
+Se descarga de \url{https://archive.ics.uci.edu/dataset/236/seeds}.\\
+El archivo \texttt{seeds\_dataset.txt} separa las columnas con tabuladores y no tiene encabezado:
+
+\begin{lstlisting}
+import pandas as pd
+columnas = ["area", "perimetro", "compacidad", "largo", "ancho",
+            "asimetria", "largo_surco", "variedad"]
+datos = pd.read_csv("seeds_dataset.txt", sep=r"\s+", header=None, names=columnas)
+X = datos.drop(columns="variedad")      # 210 x 7: lo que se agrupa
+variedad = datos["variedad"]            # sólo para la validación externa
+\end{lstlisting}
+
+\textbf{Regla importante:} la variedad \emph{no} se usa para preprocesar, elegir parámetros ni
+ajustar modelos. Sólo se usa en la sección de validación externa, al final.
+
+% ---------------------------------------------------------------------
+\section{Métodos que se deben comparar}
+
+\begin{enumerate}
+  \item \textbf{k-medias}.
+  \item \textbf{Agrupamiento jerárquico aglomerativo} con al menos tres criterios de enlace,
+        entre ellos Ward y enlace simple, incluyendo al menos un dendrograma.
+  \item \textbf{Modelos de mezclas gaussianas (GMM)} con al menos dos tipos de matriz de covarianza.
+  \item \textbf{DBSCAN}.
+  \item \textbf{HDBSCAN}.
+\end{enumerate}
+Opcionalmente se pueden incluir OPTICS y el agrupamiento espectral.
+
+% ---------------------------------------------------------------------
+\section{Contenido del notebook}
+
+El notebook debe combinar código, resultados y texto en Markdown que explique cada decisión.
+Debe contener, en este orden, las siguientes secciones.
+
+\subsection{Introducción}
+Planteamiento del problema, descripción breve de los datos y del objetivo.
+
+\subsection{Exploración y preprocesamiento}
+\begin{itemize}
+  \item Estadísticos descriptivos, distribuciones y matriz de correlaciones; diagramas de dispersión
+        de pares de variables.
+  \item Comentario sobre las variables muy correlacionadas o derivadas de otras (por ejemplo, la compacidad).
+  \item Decisión sobre el escalamiento, justificada; muestren el efecto de escalar o no escalar en al
+        menos un método.
+\end{itemize}
+
+\subsection{Número de grupos sin usar etiquetas}
+\begin{itemize}
+  \item Al menos tres criterios: método del codo, silueta, Davies-Bouldin, Calinski-Harabasz,
+        dendrograma o BIC de GMM.
+  \item Discusión de si los criterios coinciden y, si no, qué valor de $k$ se elige y por qué.
+\end{itemize}
+
+\subsection{Aplicación de los métodos}
+Para cada método:
+\begin{itemize}
+  \item elección de parámetros justificada (por ejemplo, $\varepsilon$ de DBSCAN con la gráfica de
+        k-distancia, \texttt{min\_cluster\_size} de HDBSCAN, tipo de covarianza de GMM por BIC);
+  \item número y tamaño de los grupos obtenidos y, en su caso, número de puntos marcados como ruido;
+  \item una visualización de los grupos (pares de variables o una proyección en dos dimensiones).
+\end{itemize}
+
+\subsection{Validación interna y estabilidad}
+\begin{itemize}
+  \item Tabla comparativa con silueta, Davies-Bouldin y Calinski-Harabasz de todos los métodos;
+        indicar cómo se tratan los puntos de ruido.
+  \item Estabilidad por remuestreo (al menos 30 repeticiones) de al menos tres de los métodos,
+        reportando la media y la dispersión del ARI entre submuestras.
+\end{itemize}
+
+\subsection{Validación externa}
+\begin{itemize}
+  \item ARI y NMI de cada método contra la variedad, y tabla de contingencia del mejor agrupamiento.
+  \item Comparación entre lo que indican los índices internos y lo que indican los externos.
+\end{itemize}
+
+\subsection{Interpretación de los grupos}
+Perfil del agrupamiento recomendado: tamaños, medias por grupo (en unidades originales y
+estandarizadas), variables que más distinguen a los grupos y una descripción de cada grupo en
+términos de la forma de los granos.
+
+\subsection{Conclusiones}
+\begin{itemize}
+  \item Método recomendado y razones, apoyadas en los resultados.
+  \item Explicación del desempeño de cada método a partir de sus supuestos (forma, densidad,
+        tamaño de los grupos, ruido).
+  \item Limitaciones del análisis y lo que se haría con más tiempo o más datos.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Requisitos técnicos}
+
+\begin{itemize}
+  \item Python 3 con NumPy, pandas, Matplotlib (o seaborn), SciPy y scikit-learn~1.3 o posterior
+        (para \texttt{sklearn.cluster.HDBSCAN}). Puede trabajarse en Google Colab.
+  \item Semillas fijas (\texttt{random\_state}) en todos los procesos aleatorios.
+  \item El notebook debe ejecutarse completo, sin errores, con \emph{Reiniciar y ejecutar todo}, y
+        entregarse \textbf{con las salidas visibles}.
+  \item Figuras con título, ejes rotulados y leyenda cuando corresponda.
+  \item Código propio y comentado. Si se toma código de otra fuente, se cita.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Entrega}
+
+\begin{itemize}
+  \item Archivo: \texttt{MP1\_Apellido\_Nombre.ipynb}, ejecutado.
+  \item Fecha: sesión 6 del curso.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Criterios de evaluación}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\rowcolors{2}{filaclara}{white}
+\begin{tabularx}{\textwidth}{|l|X|c|}
+  \hline
+  \rowcolor{marino}\hd{Criterio} & \hd{Se espera} & \hd{Puntos} \\ \hline
+  Exploración y preprocesamiento & Exploración clara de las variables; escalamiento justificado con evidencia. & 10 \\ \hline
+  Número de grupos & Al menos tres criterios, aplicados e interpretados correctamente; decisión argumentada. & 15 \\ \hline
+  Aplicación de los métodos & Los cinco métodos, con parámetros justificados y resultados visualizados. & 20 \\ \hline
+  Validación interna y estabilidad & Tabla de índices completa; tratamiento correcto del ruido; estabilidad por remuestreo. & 15 \\ \hline
+  Validación externa & ARI, NMI y tabla de contingencia; contraste con la validación interna. & 10 \\ \hline
+  Interpretación de los grupos & Perfiles correctos y descripción de los grupos en términos del problema. & 10 \\ \hline
+  Conclusiones & Recomendación sustentada; desempeño explicado por los supuestos de cada método; limitaciones. & 10 \\ \hline
+  Calidad del notebook & Reproducible, ordenado, con texto explicativo y figuras legibles. & 10 \\ \hline
+  \rowcolor{white}\multicolumn{2}{|r|}{\textbf{Total}} & \textbf{100} \\ \hline
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section*{Referencia}
+
+Charytanowicz, M., Niewczas, J., Kulczycki, P., Kowalski, P. A., Łukasik, S. y Żak, S. (2010).
+Complete gradient clustering algorithm for features analysis of X-ray images.
+En E. Pietka y J. Kawa (eds.), \emph{Information Technologies in Biomedicine}, pp.~15--24. Springer.
+Conjunto de datos disponible en el UCI Machine Learning Repository.
+
+\end{document}

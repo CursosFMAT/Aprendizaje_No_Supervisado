@@ -196,7 +196,9 @@ temas = [
   "Descomposición en valores singulares (SVD).",
   "PCA como minimización del error de reconstrucción.",
 ]
-laboratorio = "implementación de PCA con NumPy."
+laboratorio = """demostración de la implementación de PCA con NumPy sobre el conjunto Wine: \
+eigendescomposición de la covarianza, SVD, comparación con scikit-learn, error de reconstrucción e \
+interpretación de las cargas. Incluido en la presentación y en el notebook."""
 
 [[sesiones]]
 numero = 8

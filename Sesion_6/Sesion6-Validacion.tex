@@ -193,10 +193,10 @@
     \column{0.48\textwidth}
     \begin{block}{Calinski-Harabasz (mayor es mejor)}
       \[
-        CH = \frac{\operatorname{tr}(B)/(K-1)}{\operatorname{tr}(W)/(n-K)}
+        CH = \frac{BCSS/(K-1)}{WCSS/(n-K)}
       \]
-      $W$: dispersión dentro de los grupos (la inercia de k-medias); $B$: dispersión entre los
-      centroides. Es una razón $F$, como en el análisis de varianza.
+      $WCSS$: dispersión dentro de los grupos (la inercia de k-medias); $BCSS$: dispersión entre los
+      centroides.\\
     \end{block}
   \end{columns}
   \vspace{6pt}
@@ -325,6 +325,20 @@
       \item Validar con una pequeña muestra etiquetada por expertos.
     \end{itemize}
   \end{block}
+\end{frame}
+
+\begin{frame}{Para saber más...}
+
+\begin{center}
+  \textbf{Vale la pena visitar el siguiente URL:}\\
+  
+  \bigskip
+  
+  \bigskip
+  
+  \url{https://123ofai.com/articles/blocks/ari-nmi}
+\end{center}
+  
 \end{frame}
 
 % =====================================================================

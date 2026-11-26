@@ -126,12 +126,6 @@ def Kmeans(p, K, itMax = 30):
           closest = j
       c[i] = closest
 
-    #Almacenamo el valor de los centroides en el historial.
-    idx = 0
-    for i in range(K):
-      evolC[idx:idx+d, iteracion+1] = C[:,i]
-      idx += d
-
     #Recalculamos los Centroides
     C_Old = C.copy()
     C=np.zeros((d, K))
@@ -145,6 +139,12 @@ def Kmeans(p, K, itMax = 30):
         C[:,i] /= cont[i]
       else:
         print("Error: Clase vacía")
+
+    #Almacenamo el valor de los centroides en el historial.
+    idx = 0
+    for i in range(K):
+      evolC[idx:idx+d, iteracion+1] = C[:,i]
+      idx += d
 
     #Si no hubo cambios terminamos
     if (C_Old == C).all():
@@ -168,6 +168,4 @@ for i in range(k):
   idx = i*2
   plt.plot(evolC[idx,:],evolC[idx+1,:],Color[i], evolC[idx,:],evolC[idx+1,:],"*"+Color[i])
 plt.show()
-
-evolC
 

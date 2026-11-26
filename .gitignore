@@ -18,3 +18,6 @@ __pycache__/
 
 # Página web generada por sitio/construir.py
 _site/
+
+# Soluciones de los miniproyectos (sólo para el profesor; el repositorio es público)
+Miniproyecto_*/Solucion/

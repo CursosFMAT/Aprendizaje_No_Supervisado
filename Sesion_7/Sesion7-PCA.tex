@@ -1,0 +1,440 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 7: Análisis de componentes principales (PCA)
+%  Unidad 2: Reducción de dimensionalidad
+%  Compilar con: latexmk -pdf Sesion7-PCA.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+
+\newcommand{\uu}{\bm{u}}
+\newcommand{\z}{\bm{z}}
+\newcommand{\X}{\mathbf{X}}
+\newcommand{\Sm}{\mathbf{S}}
+
+\title[Sesión 7: PCA]{Sesión 7: Análisis de componentes principales (PCA)}
+\subtitle{Aprendizaje No Supervisado --- Unidad 2: Reducción de dimensionalidad}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 7}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item Varianza, covarianza y direcciones de máxima varianza
+      \item Eigendescomposición de la matriz de covarianza
+      \item Descomposición en valores singulares (SVD)
+      \item PCA como minimización del error de reconstrucción
+      \item Laboratorio: PCA con NumPy, paso a paso
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Plantear PCA como un problema de optimización
+        \item Obtener las componentes con eigenvectores o con la SVD
+        \item Relacionar varianza retenida y error de reconstrucción
+        \item Implementar PCA en unas pocas líneas
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Varianza, covarianza y direcciones de máxima varianza}
+% =====================================================================
+
+\begin{frame}{Problema detonador: 13 variables, ¿cómo verlas?}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \includegraphics[width=\textwidth]{detonador}
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item Los 178 vinos de la Sesión 6 tienen 13 medidas químicas: no se pueden graficar directamente.
+      \item Muchas medidas están correlacionadas (fenoles totales, flavonoides, OD280/OD315):
+            repiten información.
+      \item PCA encuentra 2 nuevas variables que resumen el 55\,\% de la varianza. Los tres
+            cultivares se distinguen aun sin usarlos.
+    \end{itemize}
+    \vspace{4pt}
+    \begin{block}{Pregunta de la sesión}
+      ¿Qué direcciones del espacio conservan más información, y cómo se calculan?
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Varianza, covarianza y correlación}
+  Datos $\x_1,\dots,\x_n \in \R^d$ con media $\bar{\x} = \frac1n \sum_i \x_i$.
+  \begin{itemize}
+    \item Varianza de la variable $j$: \ $s_{jj} = \frac{1}{n-1}\sum_i (x_{ij}-\bar x_j)^2$.
+    \item Covarianza entre las variables $j$ y $l$: \ $s_{jl} = \frac{1}{n-1}\sum_i (x_{ij}-\bar x_j)(x_{il}-\bar x_l)$.
+    \item Correlación: \ $r_{jl} = s_{jl}/\sqrt{s_{jj}\,s_{ll}} \in [-1, 1]$.
+  \end{itemize}
+  Con $\X$ la matriz de datos \textbf{centrada} ($n \times d$), la matriz de covarianza es
+  \[
+    \Sm = \frac{1}{n-1}\X^\top\X \in \R^{d\times d} .
+  \]
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Propiedades de $\Sm$}
+      \begin{itemize}
+        \item Simétrica: $\Sm^\top = \Sm$.
+        \item Semidefinida positiva: $\bm{v}^\top\Sm\bm{v} \ge 0$.
+        \item $\operatorname{tr}(\Sm)$ = varianza total.
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Varianza en una dirección}
+      Si $\uu$ es unitario, la variable proyectada $z = \uu^\top\x$ tiene varianza
+      \[
+        \operatorname{Var}(z) = \uu^\top \Sm\, \uu .
+      \]
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{La varianza depende de la dirección}
+  \centering
+  \includegraphics[width=0.68\textwidth]{varianza_direccion}
+  \begin{itemize}
+    \item 300 puntos de una gaussiana con covarianza $[[3, 1], [1, 3]]$; la muestral es
+          $[[3.04, 1.04], [1.04, 2.95]]$.
+    \item Al girar $\uu$, la varianza oscila entre un máximo (a $44^\circ$) y un mínimo (a $134^\circ$),
+          en direcciones \textbf{perpendiculares}. Los extremos, 4.04 y 1.95, son los eigenvalores de $\Sm$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Planteamiento: la dirección de máxima varianza}
+  \begin{block}{Problema de optimización}
+    \[
+      \uu_1 = \arg\max_{\uu}\; \uu^\top \Sm\, \uu \qquad \text{sujeto a} \qquad \uu^\top\uu = 1 .
+    \]
+  \end{block}
+  \begin{itemize}
+    \item Sin la restricción el máximo es infinito: sólo importa la dirección.
+    \item Lagrangiano: $\mathcal{L}(\uu,\lambda) = \uu^\top \Sm\,\uu - \lambda(\uu^\top\uu - 1)$.
+  \end{itemize}
+  \[
+    \nabla_{\uu}\mathcal{L} = 2\Sm\,\uu - 2\lambda\uu = 0
+    \quad\Longrightarrow\quad \Sm\,\uu = \lambda\,\uu .
+  \]
+  \begin{itemize}
+    \item $\uu$ debe ser un \alert{eigenvector} de $\Sm$, y la varianza que retiene es
+          $\uu^\top\Sm\,\uu = \lambda\,\uu^\top\uu = \lambda$.
+    \item Para maximizar, se elige el eigenvector del \textbf{mayor} eigenvalor $\lambda_1$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Las componentes siguientes}
+  \begin{itemize}
+    \item La segunda componente maximiza $\uu^\top\Sm\,\uu$ con $\uu^\top\uu = 1$ y
+          $\uu^\top\uu_1 = 0$: es el eigenvector de $\lambda_2$.
+    \item En general, la componente $j$ es el eigenvector de $\lambda_j$, con
+          $\lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_d \ge 0$.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Nuevas variables}
+      Puntuaciones (\emph{scores}) de la observación $i$:
+      \[
+        \z_i = \mathbf{U}_k^\top(\x_i - \bar\x) \in \R^k ,
+      \]
+      con $\mathbf{U}_k = [\uu_1, \dots, \uu_k]$ ($d \times k$).
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Propiedades}
+      \begin{itemize}
+        \item $\operatorname{Var}(z_j) = \lambda_j$.
+        \item Las puntuaciones están \textbf{no correlacionadas}: su covarianza es
+              $\operatorname{diag}(\lambda_1, \dots, \lambda_k)$.
+        \item $\sum_j \lambda_j = \operatorname{tr}(\Sm)$: la varianza total se reparte entre las componentes.
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Eigendescomposición de la matriz de covarianza}
+% =====================================================================
+
+\begin{frame}{El teorema espectral}
+  Toda matriz simétrica real se diagonaliza con una base ortonormal:
+  \[
+    \Sm = \mathbf{U}\bm{\Lambda}\mathbf{U}^\top = \sum_{j=1}^{d} \lambda_j\, \uu_j\uu_j^\top,
+    \qquad \mathbf{U}^\top\mathbf{U} = I, \quad \bm{\Lambda} = \operatorname{diag}(\lambda_1,\dots,\lambda_d).
+  \]
+  \begin{itemize}
+    \item Como $\Sm$ es semidefinida positiva, $\lambda_j \ge 0$.
+    \item Los eigenvectores son las \textbf{direcciones principales} (ejes de la elipse de los datos);
+          los eigenvalores, las varianzas a lo largo de ellos.
+    \item Cambiar a la base $\mathbf{U}$ es una \textbf{rotación}: no se pierde información
+          hasta que se descartan componentes.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{En NumPy}
+    \texttt{np.linalg.eigh(S)} es para matrices simétricas: devuelve eigenvalores reales en orden
+    \textbf{ascendente}; hay que invertir el orden. El signo de cada eigenvector es arbitrario.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Ejemplo resuelto}
+  Con $\Sm = \begin{pmatrix} 3 & 1\\ 1 & 3\end{pmatrix}$ (la covarianza de la figura anterior):
+  \begin{itemize}
+    \item Ecuación característica:
+          $\det(\Sm - \lambda I) = (3-\lambda)^2 - 1 = 0 \ \Rightarrow\ \lambda_1 = 4,\ \lambda_2 = 2$.
+    \item $\lambda_1 = 4$: $(\Sm - 4I)\uu = 0 \Rightarrow u_1 = u_2$, \ $\uu_1 = \tfrac{1}{\sqrt{2}}(1, 1)^\top$
+          (a $45^\circ$).
+    \item $\lambda_2 = 2$: $u_1 = -u_2$, \ $\uu_2 = \tfrac{1}{\sqrt{2}}(1, -1)^\top$ (a $135^\circ$).
+    \item Varianza total: $\operatorname{tr}(\Sm) = 6 = 4 + 2$.
+          La primera componente explica $4/6 = 67$\,\%.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Lectura}
+    Las dos variables están correlacionadas ($r = 1/3$). La dirección $(1,1)$, ``las dos a la vez'',
+    concentra dos tercios de la varianza; la dirección $(1,-1)$, ``la diferencia'', el resto.
+    Los valores muestrales (4.04, 1.95, $44^\circ$) se acercan a éstos.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Descomposición en valores singulares (SVD)}
+% =====================================================================
+
+\begin{frame}{La SVD de la matriz de datos}
+  Toda matriz $\X \in \R^{n\times d}$ se factoriza como $\X = \mathbf{W}\bm{\Sigma}\mathbf{V}^\top$:
+  \begin{itemize}
+    \item $\mathbf{W}$ ($n\times r$), $\mathbf{V}$ ($d\times r$): columnas ortonormales; $r = \min(n, d)$.
+          $\bm{\Sigma} = \operatorname{diag}(\sigma_1,\dots,\sigma_r)$, con $\sigma_1 \ge \dots \ge \sigma_r \ge 0$.
+  \end{itemize}
+  Si $\X$ está centrada:
+  \[
+    \Sm = \frac{1}{n-1}\X^\top\X = \frac{1}{n-1}\mathbf{V}\bm{\Sigma}\mathbf{W}^\top\mathbf{W}\bm{\Sigma}\mathbf{V}^\top
+       = \mathbf{V}\,\frac{\bm{\Sigma}^2}{n-1}\,\mathbf{V}^\top .
+  \]
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Correspondencia}
+      \begin{itemize}
+        \item Direcciones principales: columnas de $\mathbf{V}$.
+        \item Eigenvalores: $\lambda_j = \sigma_j^2/(n-1)$.
+        \item Puntuaciones: $\mathbf{Z} = \X\mathbf{V}_k = \mathbf{W}_k\bm{\Sigma}_k$.
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Ventaja}
+      No hace falta formar $\Sm$: se trabaja directamente sobre $\X$.
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Por qué SVD: estabilidad numérica}
+  Formar $\X^\top\X$ eleva al cuadrado el número de condición: los valores singulares pequeños
+  se pierden en el redondeo. Ejemplo (matriz de Läuchli) con $\varepsilon = 10^{-8}$:
+  \[
+    \X = \begin{pmatrix} 1 & 1\\ \varepsilon & 0\\ 0 & \varepsilon\end{pmatrix},
+    \qquad
+    \X^\top\X = \begin{pmatrix} 1+\varepsilon^2 & 1\\ 1 & 1+\varepsilon^2\end{pmatrix}
+    \;\xrightarrow{\ \text{redondeo}\ }\; \begin{pmatrix} 1 & 1\\ 1 & 1\end{pmatrix}.
+  \]
+\begin{lstlisting}
+e = 1e-8
+X = np.array([[1, 1], [e, 0], [0, e]])
+np.linalg.svd(X, compute_uv=False)    # [1.414, 1e-08]   correcto
+np.linalg.eigvalsh(X.T @ X)           # [0.0, 2.0]       el valor 1e-16 se perdio
+\end{lstlisting}
+  \begin{itemize}
+    \item $1 + 10^{-16}$ no se distingue de 1 en doble precisión ($\approx 2.2\times10^{-16}$).
+    \item Por eso \texttt{sklearn.decomposition.PCA} usa la SVD.
+    \item Si $d \ll n$ y los datos están bien condicionados, \texttt{eigh} sobre $\Sm$ ($d\times d$) es más barata y suficiente.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{PCA como minimización del error de reconstrucción}
+% =====================================================================
+
+\begin{frame}{Segunda visión: el subespacio más cercano}
+  \begin{columns}[c]
+    \column{0.4\textwidth}
+    \includegraphics[width=\textwidth]{reconstruccion_2d}
+    \column{0.58\textwidth}
+    Reconstrucción con $k$ componentes:
+    \[
+      \hat{\x}_i = \bar{\x} + \mathbf{U}_k\z_i = \bar{\x} + \mathbf{U}_k\mathbf{U}_k^\top(\x_i-\bar{\x}) .
+    \]
+    Buscamos el subespacio de dimensión $k$ que minimiza el error cuadrático medio
+    \[
+      J_k = \frac{1}{n-1}\sum_{i=1}^n \lVert \x_i - \hat{\x}_i \rVert^2 .
+    \]
+    Los segmentos rojos son los residuos $\x_i - \hat\x_i$: perpendiculares al subespacio.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Máxima varianza = mínimo error}
+  Por Pitágoras, para cada punto centrado:
+  \[
+    \underbrace{\lVert \x_i - \bar\x \rVert^2}_{\text{fijo}}
+    = \underbrace{\lVert \hat\x_i - \bar\x \rVert^2}_{\text{varianza retenida}}
+    + \underbrace{\lVert \x_i - \hat\x_i \rVert^2}_{\text{error}} .
+  \]
+  \begin{itemize}
+    \item Sumando sobre $i$: varianza total = varianza retenida + error.
+    \item Maximizar la varianza retenida $\Longleftrightarrow$ minimizar el error de reconstrucción.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Resultado}
+    \[
+      J_k = \sum_{j=k+1}^{d} \lambda_j ,
+      \qquad
+      \text{proporción de varianza explicada: } \rho_k = \frac{\sum_{j=1}^{k}\lambda_j}{\sum_{j=1}^{d}\lambda_j}.
+    \]
+    El error es la suma de los eigenvalores \alert{descartados}. En el ejemplo resuelto, con una componente,
+    $J_1 = \lambda_2 = 2$ y $\rho_1 = 67$\,\%.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Teorema de Eckart-Young}
+  Entre todas las matrices de rango $k$, la mejor aproximación de $\X$ en norma de Frobenius es la SVD truncada:
+  \[
+    \min_{\operatorname{rango}(\mathbf{B}) \le k} \lVert \X - \mathbf{B} \rVert_F
+    = \lVert \X - \mathbf{W}_k\bm{\Sigma}_k\mathbf{V}_k^\top \rVert_F
+    = \sqrt{\textstyle\sum_{j>k} \sigma_j^2} .
+  \]
+  \begin{itemize}
+    \item $\mathbf{W}_k\bm{\Sigma}_k\mathbf{V}_k^\top = \mathbf{Z}\mathbf{V}_k^\top$ es exactamente la reconstrucción de PCA (datos centrados).
+    \item Ninguna proyección \emph{lineal} a $k$ dimensiones reconstruye mejor.
+    \item Es la base de la compresión con PCA (imágenes, Sesión 8) y de muchos métodos de
+          factorización de matrices.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Limitación}
+    ``Mejor'' entre los métodos lineales. Si los datos están en una variedad curva, harán falta
+    PCA con kernel (Sesión 8) o aprendizaje de variedades (Sesión 9).
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{La escala importa}
+  \centering
+  \includegraphics[width=0.7\textwidth]{escala}
+  \begin{itemize}
+    \item Sin estandarizar, la prolina (varianza $\approx 99\,000$) domina: la primera componente es
+          casi sólo prolina y ``explica'' el 99.8\,\%.
+    \item Estandarizadas (PCA sobre la matriz de \textbf{correlación}), todas las variables cuentan y
+          la primera componente combina fenoles, flavonoides y OD280/OD315.
+    \item Regla: con unidades distintas, estandarizar; con las mismas unidades (píxeles), basta centrar.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Algoritmo de PCA}
+  \begin{enumerate}
+    \item Centrar: $\X \leftarrow \X - \mathbf{1}\bar{\x}^\top$ (y estandarizar si las unidades son distintas).
+    \item Descomponer: SVD $\X = \mathbf{W}\bm{\Sigma}\mathbf{V}^\top$ \ (o \texttt{eigh} de $\Sm$).
+    \item Ordenar por varianza: $\lambda_j = \sigma_j^2/(n-1)$, de mayor a menor.
+    \item Elegir $k$ (Sesión 8: varianza explicada, gráfico de sedimentación).
+    \item Proyectar: $\mathbf{Z} = \X\mathbf{V}_k$ \quad ($n \times k$).
+    \item Reconstruir, si se necesita: $\hat{\X} = \mathbf{Z}\mathbf{V}_k^\top + \mathbf{1}\bar{\x}^\top$.
+  \end{enumerate}
+  \vspace{6pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Costo}
+      SVD de $\X$: $O(n d \min(n,d))$.\\
+      \texttt{eigh} de $\Sm$: $O(nd^2 + d^3)$.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{En scikit-learn}
+      \texttt{PCA(n\_components=k).fit(X)}: \texttt{components\_} $=\mathbf{V}_k^\top$,
+      \texttt{explained\_variance\_} $=\lambda_j$.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item PCA busca direcciones ortogonales de máxima varianza: $\max \uu^\top\Sm\uu$ con $\lVert\uu\rVert = 1$.
+    \item La solución son los eigenvectores de la matriz de covarianza; los eigenvalores son las varianzas.
+    \item La SVD de los datos centrados da lo mismo, sin formar $\Sm$ y con mejor estabilidad numérica.
+    \item Maximizar la varianza equivale a minimizar el error de reconstrucción: $J_k = \sum_{j>k}\lambda_j$.
+    \item Con unidades distintas hay que estandarizar.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión}
+    PCA en la práctica: cuántas componentes conservar, cargas y biplots, PCA con kernel y PCA para datos grandes.
+  \end{block}
+\end{frame}
+
+\end{document}
