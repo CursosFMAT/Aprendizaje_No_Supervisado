@@ -4,6 +4,7 @@
 Lee el texto de sitio/contenido.toml y busca los materiales en el repositorio:
   - presentación de la sesión N:  Sesion_N/SesionN-*.pdf
   - notebooks de la sesión N:     Sesion_N/*.ipynb
+  - otros documentos:             campo «documentos» de cada sesión en contenido.toml
 Genera index.html, copia la hoja de estilo y los archivos enlazados en la carpeta de salida.
 
 Uso (desde cualquier carpeta):
@@ -82,7 +83,15 @@ def materiales(sesion):
         candidatos = sorted(carpeta.glob(f"Sesion{n}-*.pdf")) if carpeta.is_dir() else []
         pres = candidatos[0] if candidatos else None
     notebooks = sorted(carpeta.glob("*.ipynb")) if carpeta.is_dir() else []
-    return pres, notebooks
+    documentos = []
+    for d in sesion.get("documentos", []):
+        if "texto" not in d or "archivo" not in d:
+            raise Error(f"Sesión {n}: cada documento necesita «texto» y «archivo»")
+        ruta = RAIZ / d["archivo"]
+        if not ruta.is_file():
+            raise Error(f"Sesión {n}: no existe el documento {d['archivo']}")
+        documentos.append((d["texto"], ruta))
+    return pres, notebooks, documentos
 
 
 # ----------------------------------------------------------------------
@@ -95,7 +104,7 @@ def boton(texto, href=None, secundario=False, extra=""):
     return f'<a class="{clase}" href="{href}"{extra}>{texto}</a>'
 
 
-def tarjeta_sesion(s, unidad, pres, notebooks, curso):
+def tarjeta_sesion(s, unidad, pres, notebooks, documentos, curso):
     n = s["numero"]
     insignia = f' <span class="entrega">{en_linea(s["insignia"])}</span>' if s.get("insignia") else ""
     temas = "\n".join(f"          <li>{en_linea(t)}</li>" for t in s.get("temas", []))
@@ -104,6 +113,8 @@ def tarjeta_sesion(s, unidad, pres, notebooks, curso):
         botones.append(boton("Presentación (PDF)", ruta_url(pres)))
     else:
         botones.append(boton("Presentación: próximamente"))
+    for texto, ruta in documentos:
+        botones.append(boton(en_linea(texto), ruta_url(ruta)))
     for nb in notebooks:
         nombre = html.escape(nb.stem.replace("_", " "))
         botones.append(boton(f"Notebook: {nombre}", ruta_url(nb), True, " download"))
@@ -303,12 +314,12 @@ def construir(salida):
     for s in sorted(datos["sesiones"], key=lambda s: s["numero"]):
         if s["unidad"] not in unidades:
             raise Error(f"Sesión {s['numero']}: la unidad {s['unidad']!r} no existe")
-        pres, notebooks = materiales(s)
-        for archivo in ([pres] if pres else []) + notebooks:
+        pres, notebooks, documentos = materiales(s)
+        for archivo in ([pres] if pres else []) + notebooks + [r for _, r in documentos]:
             a_copiar.append(archivo)
             if not en_git(archivo):
                 avisos.append(f"{archivo.relative_to(RAIZ)} no está en git: no se publicará hasta hacer commit")
-        tarjetas[s["unidad"]].append(tarjeta_sesion(s, unidades[s["unidad"]], pres, notebooks, curso))
+        tarjetas[s["unidad"]].append(tarjeta_sesion(s, unidades[s["unidad"]], pres, notebooks, documentos, curso))
         resumen.append((s["numero"], pres.relative_to(RAIZ).as_posix() if pres else "—", len(notebooks)))
 
     # Carpeta de salida limpia. Sólo se borra si la generó este script (archivo marcador)

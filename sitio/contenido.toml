@@ -101,7 +101,8 @@ color = "u3"
 # ---------------------------------------------------------------------
 #  Sesiones
 #  Campos opcionales: laboratorio, entrega, insignia,
-#  presentacion (ruta a un PDF con otro nombre)
+#  presentacion (ruta a un PDF con otro nombre),
+#  documentos (otros archivos: [{ texto = "...", archivo = "ruta" }])
 # ---------------------------------------------------------------------
 [[sesiones]]
 numero = 1
@@ -185,6 +186,9 @@ laboratorio = """demostración con el conjunto Wine: elección de k con índices
 comparación de algoritmos, estabilidad por remuestreo, perfil de los grupos y reglas de un árbol \
 de decisión. Incluido en la presentación y en el notebook."""
 entrega = "miniproyecto 1, algoritmos de agrupamiento (30 %)."
+documentos = [
+  { texto = "Miniproyecto 1 (PDF)", archivo = "Miniproyecto_1/Miniproyecto1-Agrupamiento.pdf" },
+]
 
 [[sesiones]]
 numero = 7
