@@ -1,0 +1,587 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 8: PCA en la práctica y PCA con kernel
+%  Unidad 2: Reducción de dimensionalidad
+%  Compilar con: latexmk -pdf Sesion8-PCA_Practica_Kernel.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+
+\newcommand{\uu}{\bm{u}}
+\newcommand{\z}{\bm{z}}
+\newcommand{\X}{\mathbf{X}}
+\newcommand{\Sm}{\mathbf{S}}
+
+
+\newcommand{\K}{\mathbf{K}}
+\newcommand{\Kc}{\widetilde{\mathbf{K}}}
+\newcommand{\bphi}{\bm{\phi}}
+\newcommand{\balpha}{\bm{\alpha}}
+
+\title[Sesión 8: PCA en la práctica]{Sesión 8: PCA en la práctica y PCA con kernel}
+\subtitle{Aprendizaje No Supervisado --- Unidad 2: Reducción de dimensionalidad}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 8}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item Varianza explicada, gráfico de sedimentación y elección de componentes
+      \item Interpretación de cargas y biplots
+      \item PCA con kernel para estructuras no lineales
+      \item PCA incremental y aleatorizado para datos grandes
+      \item Laboratorio: PCA con scikit-learn sobre dígitos y Fashion-MNIST
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Elegir el número de componentes con varios criterios
+        \item Leer cargas y biplots sin sobreinterpretarlos
+        \item Usar PCA con kernel y elegir su parámetro
+        \item Aplicar PCA a datos que no caben cómodamente en memoria
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Varianza explicada y elección de componentes}
+% =====================================================================
+
+\begin{frame}{Problema detonador: ¿cuántas componentes bastan?}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \includegraphics[width=\textwidth]{detonador}
+    \column{0.43\textwidth}
+    \begin{itemize}
+      \item 1797 dígitos escritos a mano, de $8\times 8 = 64$ píxeles.
+      \item Con 2 componentes se conserva el 29\,\% de la varianza: los dígitos apenas se reconocen.
+      \item Con 10, el 74\,\%; con 29 componentes, más del 95\,\%, y la reconstrucción casi no se distingue del original.
+    \end{itemize}
+    \vspace{4pt}
+    \begin{block}{Pregunta de la sesión}
+      ¿Con qué criterio se elige $k$? ¿Qué significan las componentes? ¿Y si los datos no son lineales o son muy grandes?
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Varianza explicada}
+  Con eigenvalores $\lambda_1 \ge \dots \ge \lambda_d$ de la matriz de covarianza (Sesión 7):
+  \[
+    \text{proporción de la componente } j = \frac{\lambda_j}{\sum_{l=1}^{d}\lambda_l},
+    \qquad
+    \rho_k = \frac{\sum_{j=1}^{k}\lambda_j}{\sum_{l=1}^{d}\lambda_l} = 1 - \frac{J_k}{\operatorname{tr}(\Sm)} .
+  \]
+  \begin{itemize}
+    \item $\rho_k$ es la varianza acumulada; $1-\rho_k$ es el error de reconstrucción relativo.
+    \item En scikit-learn: \texttt{explained\_variance\_ratio\_} y su suma acumulada \texttt{np.cumsum}.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Gráfico de sedimentación (\emph{scree plot})}
+      Eigenvalores contra su número de orden (Cattell, 1966). El nombre viene de las rocas
+      que se acumulan al pie de una ladera: las primeras componentes son la ladera; el resto,
+      el sedimento.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Atajo en scikit-learn}
+      \texttt{PCA(n\_components=0.95)} conserva las componentes necesarias para el 95\,\% de la varianza
+      (en los dígitos, 29 de 64).
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Criterios para elegir $k$}
+  \small
+  \begin{tabular}{@{}p{0.24\textwidth}p{0.4\textwidth}p{0.3\textwidth}@{}}
+    \toprule
+    \textbf{Criterio} & \textbf{Regla} & \textbf{Cuidado}\\
+    \midrule
+    Umbral de varianza & menor $k$ con $\rho_k \ge 80$, 90 o 95\,\% & el umbral es arbitrario \\
+    Codo & donde el gráfico de sedimentación se aplana & puede no haber codo claro \\
+    Kaiser & conservar $\lambda_j > 1$ & sólo con datos estandarizados; suele sobrestimar $k$ \\
+    Análisis paralelo & conservar $\lambda_j$ mayores que los de datos aleatorios del mismo tamaño & requiere simulación \\
+    Según la tarea & error de reconstrucción tolerable, o desempeño del modelo posterior & necesita definir la tarea \\
+    \bottomrule
+  \end{tabular}
+  \begin{block}{Análisis paralelo (Horn, 1965)}
+    \begin{enumerate}
+      \item Generar $B$ matrices $n\times d$ de ruido gaussiano independiente y estandarizarlas.
+      \item Calcular sus eigenvalores y, para cada posición $j$, el percentil 95.
+      \item Conservar las componentes cuyo eigenvalor supera al del ruido en la misma posición.
+    \end{enumerate}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Los criterios con Wine}
+  \centering
+  \includegraphics[width=0.82\textwidth]{sedimentacion_wine}
+  \begin{itemize}
+    \item Eigenvalores: 4.73, 2.51, 1.45, 0.92, 0.86, \dots \ Kaiser: \textbf{3} componentes.
+    \item Análisis paralelo (200 simulaciones): el ruido da 1.60, 1.45, 1.33, 1.25, \dots;
+          la tercera (1.45 contra 1.33) aún lo supera y la cuarta no: \textbf{3} componentes.
+    \item Codo: después de la tercera. Umbral: 80\,\% pide 5 componentes; 90\,\%, 8.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{¿Qué criterio usar?}
+  \begin{itemize}
+    \item \textbf{Para visualizar}: $k = 2$ o 3, sea cual sea la varianza explicada. Hay que reportarla
+          (en Wine, 55\,\%; en los dígitos, 29\,\%).
+    \item \textbf{Para describir la estructura} (cuántas dimensiones ``reales'' hay): codo y análisis paralelo.
+          Estos criterios separan la señal del ruido.
+    \item \textbf{Para comprimir o como preprocesamiento}: umbral de varianza o error de reconstrucción
+          tolerable; si hay un modelo posterior, elegir $k$ por su desempeño con validación cruzada.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Los criterios no tienen por qué coincidir}
+    En Wine, los criterios de estructura dan 3 y los de umbral, entre 5 y 10. No es una contradicción:
+    responden a preguntas distintas. Igual que al elegir el número de grupos (Sesión 6), conviene usar
+    varios criterios y justificar la decisión.
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{Interpretación de cargas y biplots}
+% =====================================================================
+
+\begin{frame}{Pesos y cargas}
+  La componente $k$ es una combinación lineal de las variables (centradas):
+  $z_k = v_{1k}x_1 + v_{2k}x_2 + \dots + v_{dk}x_d$.
+  \begin{itemize}
+    \item $v_{jk}$ son los \textbf{pesos}: las entradas de los eigenvectores (\texttt{components\_}).
+          Cada eigenvector tiene norma 1.
+    \item Las \textbf{cargas} (\emph{loadings}) reescalan los pesos con la desviación estándar de la componente:
+  \end{itemize}
+  \[
+    \ell_{jk} = v_{jk}\sqrt{\lambda_k}
+    \qquad\Longrightarrow\qquad
+    \operatorname{corr}(x_j, z_k) = \frac{v_{jk}\sqrt{\lambda_k}}{s_j} = \ell_{jk}\quad\text{si } s_j = 1 .
+  \]
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Con datos estandarizados}
+      \begin{itemize}
+        \item La carga es la \textbf{correlación} entre la variable y la componente, en $[-1, 1]$.
+        \item Comunalidad: $h_j^2 = \sum_{k} \ell_{jk}^2$, la fracción de la varianza de $x_j$
+              que retienen las componentes conservadas.
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Terminología}
+      Algunos textos y bibliotecas llaman ``cargas'' a los pesos $v_{jk}$. Conviene revisar
+      cuál de los dos se reporta.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Cargas de Wine (datos estandarizados)}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \small
+    \begin{tabular}{@{}lrrr@{}}
+      \toprule
+      \textbf{Variable} & $\ell_{j1}$ & $\ell_{j2}$ & $h_j^2$\\
+      \midrule
+      flavonoides       & \textbf{0.92} & $-0.01$ & 0.85\\
+      fenoles totales   & \textbf{0.86} & 0.10 & 0.75\\
+      OD280/OD315       & \textbf{0.82} & $-0.26$ & 0.74\\
+      proantocianinas   & 0.68 & 0.06 & 0.47\\
+      fenoles no flav.  & $-0.65$ & 0.05 & 0.42\\
+      tono              & 0.65 & $-0.44$ & 0.61\\
+      prolina           & 0.62 & 0.58 & 0.72\\
+      ácido málico      & $-0.53$ & 0.36 & 0.41\\
+      alcal. de ceniza  & $-0.52$ & $-0.02$ & 0.27\\
+      alcohol           & 0.31 & \textbf{0.77} & 0.69\\
+      magnesio          & 0.31 & 0.47 & 0.32\\
+      intens. de color  & $-0.19$ & \textbf{0.84} & 0.74\\
+      ceniza            & 0.00 & 0.50 & 0.25\\
+      \bottomrule
+    \end{tabular}
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item \textbf{Componente 1}: correlación alta con flavonoides, fenoles y OD280/OD315.
+            Es el eje de ``riqueza en fenoles'' de la Sesión 7.
+      \item \textbf{Componente 2}: intensidad de color, alcohol y prolina.
+      \item Comunalidad: el plano de las dos componentes retiene el 85\,\% de la varianza de los
+            flavonoides, pero sólo el 25\,\% de la de la ceniza. En ese plano, la ceniza está mal representada.
+      \item Signos fijados como en la Sesión 7: la carga de mayor valor absoluto es positiva.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{El biplot}
+  \begin{columns}[c]
+    \column{0.52\textwidth}
+    \includegraphics[width=\textwidth]{biplot_wine}
+    \column{0.46\textwidth}
+    \footnotesize
+    Muestra en una sola figura las observaciones y las variables (Gabriel, 1971).
+    \begin{itemize}
+      \item \textbf{Puntos}: puntuaciones de los vinos (reescaladas).
+      \item \textbf{Flechas}: cargas $(\ell_{j1}, \ell_{j2})$ de cada variable.
+      \item \textbf{Círculo punteado}: radio 1. La longitud de una flecha es $h_j$; una flecha
+            cerca del círculo indica que la variable está bien representada en el plano.
+    \end{itemize}
+    \begin{block}{Lectura de esta figura}
+      Cultivar 0: mucha prolina, alcohol y flavonoides. Cultivar 2: color intenso y ácido málico,
+      pocos flavonoides. Cultivar 1: poco color, poco alcohol y poca prolina. Coincide con el perfil de la Sesión 6.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Cómo leer un biplot}
+  \begin{enumerate}
+    \item \textbf{Ángulo entre flechas $\approx$ correlación.} El producto punto de las flechas aproxima la
+          correlación entre las variables:
+          $r_{jl} \approx \ell_{j1}\ell_{l1} + \ell_{j2}\ell_{l2}$ (exacto con todas las componentes).
+          \begin{itemize}
+            \item Flavonoides y fenoles totales, casi paralelas: $0.79 + 0.00 = 0.79$ (real, 0.86).
+            \item Flavonoides e intensidad de color, casi perpendiculares: $-0.17 - 0.01 = -0.18$ (real, $-0.17$).
+          \end{itemize}
+    \item \textbf{Proyección de un punto sobre una flecha $\approx$ valor de la variable.} Los vinos hacia
+          donde apunta la flecha están por encima de la media de esa variable.
+    \item \textbf{Flechas cortas: no interpretar.} La ceniza ($h^2 = 0.25$) tiene casi toda su varianza
+          fuera del plano.
+  \end{enumerate}
+  \vspace{4pt}
+  \begin{alertblock}{Precauciones}
+    \begin{itemize}
+      \item El biplot sólo muestra el 55\,\% de la varianza: lo que no está en el plano no se ve.
+      \item El signo de cada componente es arbitrario: invertir un eje no cambia la interpretación.
+      \item Las componentes maximizan varianza, no interpretabilidad. Que una tenga ``nombre'' es una
+            suerte, no una garantía.
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{PCA con kernel para estructuras no lineales}
+% =====================================================================
+
+\begin{frame}{Cuando PCA lineal no basta}
+  \centering
+  \includegraphics[width=0.9\textwidth]{kpca_circulos}
+  \begin{itemize}
+    \item Dos círculos concéntricos (400 puntos). PCA lineal sólo rota los datos: ninguna dirección separa
+          un círculo del otro.
+    \item La estructura depende del \textbf{radio}, una función no lineal de las coordenadas.
+    \item PCA con kernel (Schölkopf, Smola y Müller, 1998) con el kernel adecuado separa los círculos en la
+          primera componente.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Idea: PCA en un espacio de características}
+  \begin{itemize}
+    \item Transformar los datos con $\bphi: \R^d \to \mathcal{F}$ y aplicar PCA a $\bphi(\x_1), \dots, \bphi(\x_n)$.
+    \item Ejemplo en $\R^2$: $\bphi(\x) = (x_1, x_2, x_1^2 + x_2^2)$. En la tercera coordenada (el radio al cuadrado)
+          los círculos ya son lineales.
+    \item El problema: $\mathcal{F}$ puede tener dimensión enorme, incluso infinita.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{El truco del kernel}
+    PCA sólo necesita productos punto entre observaciones. Si existe una función
+    \[
+      k(\x, \x') = \bphi(\x)^\top \bphi(\x') ,
+    \]
+    se calculan sin construir nunca $\bphi$. Basta la \textbf{matriz kernel}
+    $\K \in \R^{n\times n}$ con $K_{il} = k(\x_i, \x_l)$.
+  \end{block}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \textbf{Kernel gaussiano (RBF)}: \ $k(\x,\x') = \exp(-\gamma\lVert\x-\x'\rVert^2)$
+    \column{0.48\textwidth}
+    \textbf{Polinomial}: \ $k(\x,\x') = (\gamma\,\x^\top\x' + c)^p$
+  \end{columns}
+  \vspace{2pt}
+  {\small Con el kernel lineal $k(\x,\x') = \x^\top\x'$ se recupera PCA ordinario.}
+\end{frame}
+
+\begin{frame}{Derivación}
+  \small
+  Suponer $\bphi(\x_i)$ centrados. Covarianza en $\mathcal{F}$: \
+  $\mathbf{C} = \frac1n\sum_i \bphi(\x_i)\bphi(\x_i)^\top$. Buscamos $\mathbf{C}\bm{v} = \lambda\bm{v}$.
+  \begin{enumerate}
+    \item $\bm{v}$ es combinación de los datos: \ $\bm{v} = \sum_i \alpha_i\, \bphi(\x_i)$
+          (pues $\mathbf{C}\bm{v}$ lo es).
+    \item Multiplicando la ecuación por $\bphi(\x_l)^\top$ para cada $l$:
+          \ $\K^2\balpha = n\lambda\,\K\balpha$, \ que se resuelve con \ $\boxed{\K\balpha = n\lambda\,\balpha}$.
+    \item Normalización $\bm{v}^\top\bm{v} = \balpha^\top\K\balpha = n\lambda\,\balpha^\top\balpha = 1$.
+          Si $\mu = n\lambda$ es el eigenvalor de $\K$: \ $\lVert\balpha\rVert^2 = 1/\mu$.
+    \item Proyección de cualquier punto $\x$ (también uno nuevo):
+          \[
+            z(\x) = \bm{v}^\top\bphi(\x) = \sum_{i=1}^n \alpha_i\, k(\x_i, \x) .
+          \]
+  \end{enumerate}
+  \begin{block}{Centrar en $\mathcal{F}$ sin conocer $\bphi$}
+    Con $\mathbf{1}_n$ la matriz $n\times n$ de entradas $1/n$: \
+    $\Kc = \K - \mathbf{1}_n\K - \K\mathbf{1}_n + \mathbf{1}_n\K\mathbf{1}_n$. Se descompone $\Kc$ en lugar de $\K$.
+  \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Algoritmo y el papel de $\gamma$}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{enumerate}
+      \item Calcular $\K$ ($n\times n$) con el kernel elegido.
+      \item Centrar: $\Kc$.
+      \item Eigendescomposición de $\Kc$; ordenar $\mu_1 \ge \mu_2 \ge \dots$
+      \item Escalar: $\balpha_k = \bm{a}_k/\sqrt{\mu_k}$, con $\bm{a}_k$ unitario.
+      \item Puntuaciones de los datos: $\Kc\balpha_k = \sqrt{\mu_k}\,\bm{a}_k$.
+    \end{enumerate}
+\begin{lstlisting}
+from sklearn.decomposition import KernelPCA
+kpca = KernelPCA(n_components=2, kernel="rbf", gamma=5)
+Z = kpca.fit_transform(X)
+\end{lstlisting}
+    \column{0.47\textwidth}
+    \small
+    ¿Separa la primera componente los dos círculos? (exactitud de un umbral sobre $z_1$):\\[4pt]
+    \centering
+    \begin{tabular}{@{}lc@{}}
+      \toprule
+      \textbf{Método} & \textbf{Separación}\\
+      \midrule
+      PCA lineal & 0.49 \\
+      RBF, $\gamma = 0.1$ & 0.50 \\
+      RBF, $\gamma = 1$ & 0.51 \\
+      RBF, $\gamma = 2$ & \textbf{1.00} \\
+      RBF, $\gamma = 5$ & \textbf{1.00} \\
+      RBF, $\gamma = 10$ & 0.76 \\
+      RBF, $\gamma = 50$ & 0.74 \\
+      \bottomrule
+    \end{tabular}\\[4pt]
+    \raggedright
+    $\gamma$ pequeño: el kernel es casi lineal. $\gamma$ grande: sólo ve vecinos muy cercanos
+    y fragmenta los datos.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Limitaciones de PCA con kernel}
+  \small
+  \begin{itemize}
+    \item \textbf{Elegir el kernel y $\gamma$ sin etiquetas.} Aquí la tabla usa las etiquetas sólo para evaluar.
+          En la práctica: probar varios valores e inspeccionar, o elegir por el desempeño de la tarea posterior.
+    \item \textbf{Costo.} $\K$ ocupa $n^2$ números y su eigendescomposición cuesta $O(n^3)$.
+          Para Fashion-MNIST ($n = 70\,000$), $\K$ ocuparía 39 GB.
+          \begin{itemize}
+            \item Alternativas: una submuestra, la aproximación de Nyström
+                  (\texttt{sklearn.kernel\_approximation.Nystroem}) seguida de PCA lineal, o
+                  \texttt{eigen\_solver="randomized"}.
+          \end{itemize}
+    \item \textbf{No hay reconstrucción directa.} Las componentes viven en $\mathcal{F}$; volver al espacio
+          original es el problema de la \emph{preimagen}. \texttt{fit\_inverse\_transform=True} aprende una
+          aproximación.
+    \item \textbf{Interpretación.} Ya no hay cargas: las componentes no son combinaciones de las variables originales.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Puente}
+    PCA con kernel es un primer método no lineal. En la Sesión 9 veremos otros que buscan directamente
+    preservar vecindades: Isomap y t-SNE.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{PCA incremental y aleatorizado para datos grandes}
+% =====================================================================
+
+\begin{frame}{Dos cuellos de botella}
+  \begin{itemize}
+    \item \textbf{Tiempo.} La SVD completa de $\X$ ($n\times d$) cuesta $O(nd\min(n,d))$ y calcula
+          las $\min(n,d)$ componentes, aunque sólo se necesiten $k$.
+    \item \textbf{Memoria.} Hay que tener toda $\X$ en memoria. Fashion-MNIST: $70\,000 \times 784$ en
+          \texttt{float64} ocupa 440 MB; con millones de imágenes ya no cabe.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{PCA aleatorizado}
+      Ataca el \textbf{tiempo}: calcula sólo las $k$ primeras componentes, con costo $O(ndk)$.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{PCA incremental}
+      Ataca la \textbf{memoria}: procesa los datos por lotes y nunca los tiene todos a la vez.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SVD aleatorizada (Halko, Martinsson y Tropp, 2011)}
+  Idea: si $\X$ es casi de rango $k$, multiplicarla por unos pocos vectores aleatorios captura su
+  imagen dominante.
+  \begin{enumerate}
+    \item Matriz aleatoria gaussiana $\bm{\Omega} \in \R^{d\times(k+p)}$, con un sobremuestreo $p \approx 10$.
+    \item Muestrear la imagen: $\mathbf{Y} = \X\bm{\Omega}$ \ ($n\times(k+p)$). Mejor aún,
+          $\mathbf{Y} = (\X\X^\top)^q\X\bm{\Omega}$ con $q$ iteraciones de potencia.
+    \item Base ortonormal: $\mathbf{Y} = \mathbf{Q}\mathbf{R}$ (QR).
+    \item Proyectar: $\mathbf{B} = \mathbf{Q}^\top\X$, una matriz pequeña de $(k+p)\times d$.
+    \item SVD de la matriz pequeña: $\mathbf{B} = \widehat{\mathbf{W}}\bm{\Sigma}\mathbf{V}^\top$; \
+          entonces $\X \approx (\mathbf{Q}\widehat{\mathbf{W}})\bm{\Sigma}\mathbf{V}^\top$.
+  \end{enumerate}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Por qué funciona}
+      Las iteraciones de potencia elevan los valores singulares a la potencia $2q+1$: las direcciones
+      dominantes se separan del resto.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{exampleblock}{En scikit-learn}
+      \texttt{PCA(k, svd\_solver="randomized")}, con \texttt{n\_oversamples=10} y
+      \texttt{n\_iter="auto"} (4 a 7 iteraciones).
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{¿Cuánto se gana?}
+  \begin{columns}[c]
+    \column{0.47\textwidth}
+    \includegraphics[width=\textwidth]{tiempos}
+    \column{0.48\textwidth}
+    \small
+    \begin{itemize}
+      \item Datos sintéticos de rango aproximado 30, $n = 20\,000$. Con $d = 250$, las dos tardan lo mismo. Con $d = 4000$, la SVD completa tarda unos 40 s y la
+            aleatorizada, 1.5 s: unas 25 veces menos.
+      \item La ventaja crece con $d$ y cuando $k \ll \min(n, d)$.
+      \item Los tiempos dependen de la máquina; las proporciones, mucho menos.
+    \end{itemize}
+    \begin{block}{\texttt{svd\_solver="auto"}}
+      scikit-learn~1.4 usa la aleatorizada si los datos son mayores que $500\times500$ y
+      $k < 80$\,\% de $\min(n,d)$; si no, la completa.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{PCA incremental (Ross et al., 2008)}
+  \begin{itemize}
+    \item Mantiene la media, el número de observaciones vistas y las $k$ componentes con sus valores singulares.
+    \item Con cada lote nuevo, junta en una matriz pequeña las componentes actuales (escaladas por sus valores
+          singulares), el lote centrado y una corrección por el cambio de media. Luego calcula su SVD y
+          conserva las $k$ primeras.
+    \item Memoria $O(bd + kd)$ con lotes de tamaño $b$, independiente de $n$.
+  \end{itemize}
+\begin{lstlisting}
+from sklearn.decomposition import IncrementalPCA
+ipca = IncrementalPCA(n_components=50)
+for lote in leer_por_lotes("imagenes.npy", tam=5000):   # p. ej. np.load(..., mmap_mode="r")
+    ipca.partial_fit(lote)
+Z = ipca.transform(nuevas)
+\end{lstlisting}
+  \begin{itemize}
+    \item Sirve también para \textbf{flujos de datos}: el modelo se actualiza conforme llegan observaciones.
+    \item Es una aproximación: al truncar en cada lote se pierde algo de información.
+          En Fashion-MNIST, 86.24\,\% de varianza contra 86.26\,\% de la SVD completa (laboratorio).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Resumen de opciones}
+  \small
+  \centering
+  \begin{tabular}{@{}p{0.2\textwidth}p{0.4\textwidth}p{0.33\textwidth}@{}}
+    \toprule
+    \textbf{Situación} & \textbf{Herramienta} & \textbf{Nota}\\
+    \midrule
+    Datos moderados & \texttt{PCA()} (SVD completa) & exacta; todas las componentes \\
+    $d$ grande, $k$ pequeño & \texttt{PCA(k, svd\_solver="randomized")} & muy rápida; casi exacta en las primeras componentes \\
+    $n$ muy grande o en flujo & \texttt{IncrementalPCA(k)} con \texttt{partial\_fit} & memoria constante; aproximada \\
+    Matriz dispersa & \texttt{TruncatedSVD} & no centra (centrar destruiría la dispersión) \\
+    Estructura no lineal & \texttt{KernelPCA} & costo $O(n^2)$ en memoria; elegir el kernel y $\gamma$ \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item Para elegir $k$ hay varios criterios: varianza acumulada, codo, Kaiser y análisis paralelo.
+          Responden a preguntas distintas y deben justificarse según el uso.
+    \item Con datos estandarizados, las cargas son correlaciones entre variables y componentes. La comunalidad
+          dice qué tan bien representa el plano a cada variable.
+    \item El biplot muestra observaciones y variables a la vez. Sólo se interpretan las flechas largas, y
+          siempre reportando la varianza del plano.
+    \item PCA con kernel extiende PCA a estructuras no lineales con el truco del kernel, a costo $O(n^2)$ en
+          memoria y con un parámetro difícil de elegir.
+    \item La SVD aleatorizada reduce el tiempo; PCA incremental, la memoria.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión}
+    Aprendizaje de variedades: MDS, Isomap y t-SNE, y los riesgos de interpretar proyecciones no lineales.
+  \end{block}
+\end{frame}
+
+\end{document}

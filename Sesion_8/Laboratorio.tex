@@ -1,0 +1,200 @@
+% =====================================================================
+%  Laboratorio de la Sesión 8: PCA con scikit-learn sobre dígitos y Fashion-MNIST
+%  Se incluye desde Sesion8-PCA_Practica_Kernel.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_pca_practica.ipynb
+% =====================================================================
+\section{Laboratorio: PCA sobre dígitos y Fashion-MNIST}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 1: dígitos, varianza explicada}
+\begin{lstlisting}
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+
+X, y = load_digits(return_X_y=True)           # 1797 x 64, pixeles con valores de 0 a 16
+pca = PCA().fit(X)                            # mismas unidades: basta centrar
+acum = np.cumsum(pca.explained_variance_ratio_)
+print(np.searchsorted(acum, 0.90) + 1, np.searchsorted(acum, 0.95) + 1)   # 21 29
+print(PCA(n_components=0.95).fit(X).n_components_)                       # 29
+\end{lstlisting}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \centering
+    \includegraphics[height=3.3cm]{lab_digitos_varianza}
+    \column{0.53\textwidth}
+    \small
+    \begin{itemize}
+      \item El 90\,\% de la varianza requiere 21 componentes; el 95\,\%, 29 de 64.
+      \item Las dos primeras sólo retienen el 29\,\%.
+      \item Tres píxeles del borde valen siempre 0: aportan varianza cero.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 2: dígitos, componentes y proyección}
+  \centering
+  \includegraphics[width=0.85\textwidth]{lab_digitos_componentes}
+  \raggedright
+  \begin{itemize}
+    \item Cada componente es una imagen de $8\times8$. El rojo suma a la media y el azul resta:
+          son patrones de contraste, no dígitos.
+    \item En el plano, el 0, el 4 y el 6 forman regiones propias. El 1, el 7, el 2, el 3, el 5, el 8 y
+          el 9 se enciman: el 71\,\% de la varianza queda fuera de la figura.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 3: cargar Fashion-MNIST}
+\begin{lstlisting}
+import gzip, urllib.request
+from pathlib import Path
+from sklearn.datasets import get_data_home
+
+def cargar_fashion():
+    """70 000 imagenes de 28 x 28 de 10 tipos de prenda (Xiao, Rasul y Vollgraf, 2017)."""
+    carpeta = Path(get_data_home()) / "fashion_mnist"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    url = "https://github.com/zalandoresearch/fashion-mnist/raw/master/data/fashion/"
+    X, y = [], []
+    for pre in ["train", "t10k"]:
+        for tipo, desp, lista in [("images-idx3", 16, X), ("labels-idx1", 8, y)]:
+            f = carpeta / f"{pre}-{tipo}-ubyte.gz"
+            if not f.exists():
+                urllib.request.urlretrieve(url + f.name, f)     # unos 30 MB en total
+            with gzip.open(f) as g:
+                lista.append(np.frombuffer(g.read(), np.uint8, offset=desp))
+    X = np.concatenate(X).reshape(-1, 784).astype(np.float64) / 255
+    return X, np.concatenate(y)
+X, y = cargar_fashion()        # (70000, 784): 7000 imagenes de cada clase, 440 MB en float64
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 4: SVD completa contra SVD aleatorizada}
+\begin{lstlisting}
+import time
+t = time.perf_counter(); completa = PCA(svd_solver="full").fit(X); print(time.perf_counter() - t)
+t = time.perf_counter()
+aleat = PCA(50, svd_solver="randomized", random_state=0).fit(X)
+print(time.perf_counter() - t)
+cosenos = np.abs((aleat.components_ * completa.components_[:50]).sum(axis=1))
+print(aleat.explained_variance_ratio_.sum(), completa.explained_variance_ratio_[:50].sum())
+\end{lstlisting}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \small
+    \centering
+    \begin{tabular}{@{}lcc@{}}
+      \toprule
+      & \textbf{Completa} & \textbf{Aleatorizada}\\
+      \midrule
+      Tiempo & 4.5 s & 1.8 s \\
+      Componentes & 784 & 50 \\
+      Varianza de 50 & 86.26\,\% & 86.25\,\% \\
+      \bottomrule
+    \end{tabular}
+    \column{0.48\textwidth}
+    \small
+    \begin{itemize}
+      \item Las primeras 40 direcciones coinciden: $|\cos| \ge 0.9998$.
+      \item Error máximo en los 50 eigenvalores: 1.2\,\%, en los últimos.
+      \item Con $d = 784$ la ganancia es moderada; crece con $d$.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 5: Fashion-MNIST, varianza y componentes}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \centering
+    \includegraphics[height=3.3cm]{lab_fashion_varianza}
+    \column{0.53\textwidth}
+    \small
+    \begin{itemize}
+      \item La primera componente explica el 29\,\%; las dos primeras, el 47\,\%.
+      \item 24 componentes dan el 80\,\%; 84, el 90\,\%; 188, el 95\,\%; 459, el 99\,\% (de 784).
+    \end{itemize}
+  \end{columns}
+  \vspace{4pt}
+  \centering
+  \includegraphics[width=0.85\textwidth]{lab_fashion_componentes}\\
+  \raggedright
+  {\small La media es una silueta borrosa de todas las prendas. Cada componente indica qué regiones
+  se aclaran o se oscurecen juntas.}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 6: reconstrucción y compresión}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \includegraphics[width=\textwidth]{lab_fashion_reconstruccion}
+    \column{0.53\textwidth}
+\begin{lstlisting}
+V = completa.components_[:k]                  # k x 784
+Z = (X - completa.mean_) @ V.T                # n x k
+X_rec = completa.mean_ + Z @ V
+\end{lstlisting}
+    \small
+    \centering
+    \begin{tabular}{@{}rcc@{}}
+      \toprule
+      $k$ & \textbf{Error relativo} & \textbf{Almacenamiento}\\
+      \midrule
+      10  & 0.280 & 1.3\,\% \\
+      50  & 0.137 & 6.5\,\% \\
+      84  & 0.099 & 10.8\,\% \\
+      188 & 0.050 & 24.2\,\% \\
+      \bottomrule
+    \end{tabular}\\[4pt]
+    \raggedright
+    \begin{itemize}
+      \item Almacenamiento: puntuaciones ($n\times k$), componentes y media, respecto a $\X$.
+      \item Las formas se recuperan pronto; las texturas (el bolso) y los detalles (el logo de la camiseta) piden muchas componentes.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 7: PCA incremental por lotes}
+\begin{lstlisting}
+from sklearn.decomposition import IncrementalPCA
+ipca = IncrementalPCA(n_components=50)
+for inicio in range(0, len(X), 5000):         # 14 lotes; en la practica, leidos de disco
+    ipca.partial_fit(X[inicio:inicio + 5000])
+cosenos = np.abs((ipca.components_ * completa.components_[:50]).sum(axis=1))
+\end{lstlisting}
+  \begin{itemize}
+    \item Tiempo: 5.0 s (no se busca velocidad, sino memoria: cada lote ocupa 31 MB, no 440 MB).
+    \item Varianza retenida: 86.24\,\%, contra 86.26\,\% de la SVD completa.
+    \item Las primeras 30 direcciones coinciden ($|\cos| \ge 0.9998$). Las últimas no: sus eigenvalores son casi iguales
+          (0.112, 0.110, 0.106, 0.104 en las posiciones 48 a 51). Cuando dos eigenvalores son casi iguales, cualquier
+          combinación de sus eigenvectores retiene casi la misma varianza, así que la dirección individual está mal determinada.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 8: Fashion-MNIST en dos dimensiones}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \includegraphics[width=\textwidth]{lab_fashion_2d}
+    \column{0.48\textwidth}
+    \small
+    Muestra de 5000 imágenes; las etiquetas sólo colorean.
+    \begin{itemize}
+      \item El calzado (sandalia, tenis, botín) ocupa la izquierda; el pantalón, la parte baja.
+      \item Camiseta, camisa, suéter y abrigo se enciman: en el plano lineal de máxima varianza
+            no se distinguen.
+      \item El 53\,\% de la varianza queda fuera. ¿Lo resolvería una proyección no lineal?
+            Lo veremos en la Sesión 9 con Isomap y t-SNE.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item \texttt{explained\_variance\_ratio\_} y \texttt{PCA(n\_components=0.95)} convierten un umbral de varianza
+          en un número de componentes: 29 de 64 en los dígitos y 188 de 784 en Fashion-MNIST.
+    \item Las componentes de imágenes son a su vez imágenes: patrones de contraste que se suman a la media.
+    \item Con el 6.5\,\% del almacenamiento (50 componentes) se conserva la forma de las prendas.
+          Los detalles finos piden muchas más.
+    \item La SVD aleatorizada reproduce las primeras componentes en menos tiempo; PCA incremental, con
+          memoria acotada.
+    \item En dos dimensiones, PCA separa grupos gruesos (calzado, pantalones) pero no las prendas parecidas.
+  \end{itemize}
+\end{frame}

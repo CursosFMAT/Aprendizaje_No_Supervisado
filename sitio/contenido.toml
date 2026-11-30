@@ -214,7 +214,9 @@ temas = [
   "PCA con kernel para estructuras no lineales.",
   "PCA incremental y aleatorizado para datos grandes.",
 ]
-laboratorio = "PCA con scikit-learn sobre imágenes de dígitos y Fashion-MNIST."
+laboratorio = """demostración de PCA con scikit-learn sobre imágenes de dígitos y Fashion-MNIST: \
+varianza explicada y elección de componentes, componentes como imágenes, reconstrucción y compresión, \
+SVD aleatorizada y PCA incremental. Incluido en la presentación y en el notebook."""
 
 [[sesiones]]
 numero = 9
