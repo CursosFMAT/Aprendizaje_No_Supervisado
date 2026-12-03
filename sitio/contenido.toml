@@ -190,6 +190,9 @@ entrega = "miniproyecto 1, algoritmos de agrupamiento (30 %)."
 documentos = [
   { texto = "Miniproyecto 1 (PDF)", archivo = "Miniproyecto_1/Miniproyecto1-Agrupamiento.pdf" },
 ]
+enlaces = [
+  { texto = "Entrega del Miniproyecto 1 (formulario)", url = "https://docs.google.com/forms/d/e/1FAIpQLSdX78GTmd_Ad-auR9-jNPHFZ3Fzaxr-6JS8Ao6-rt2cpqe30A/viewform" },
+]
 
 [[sesiones]]
 numero = 7
