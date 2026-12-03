@@ -103,6 +103,7 @@ color = "u3"
 #  Campos opcionales: laboratorio, entrega, insignia,
 #  presentacion (ruta a un PDF con otro nombre),
 #  documentos (otros archivos: [{ texto = "...", archivo = "ruta" }])
+#  enlaces (páginas externas: [{ texto = "...", url = "https://..." }])
 # ---------------------------------------------------------------------
 [[sesiones]]
 numero = 1
@@ -227,7 +228,9 @@ temas = [
   "t-SNE: similitudes probabilísticas y perplejidad.",
   "Riesgos al interpretar proyecciones no lineales.",
 ]
-laboratorio = "comparación visual de PCA, MDS, Isomap y t-SNE sobre Fashion-MNIST."
+laboratorio = """demostración: comparación de PCA, MDS, Isomap y t-SNE sobre una muestra de \
+Fashion-MNIST, con métricas de calidad (confiabilidad, correlación de distancias) y el efecto de la \
+perplejidad y la semilla en t-SNE. Incluido en la presentación y en el notebook."""
 
 [[sesiones]]
 numero = 10

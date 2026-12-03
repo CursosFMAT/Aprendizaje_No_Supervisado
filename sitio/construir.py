@@ -5,6 +5,7 @@ Lee el texto de sitio/contenido.toml y busca los materiales en el repositorio:
   - presentación de la sesión N:  Sesion_N/SesionN-*.pdf
   - notebooks de la sesión N:     Sesion_N/*.ipynb
   - otros documentos:             campo «documentos» de cada sesión en contenido.toml
+  - enlaces externos:             campo «enlaces» de cada sesión (p. ej. formularios de entrega)
 Genera index.html, copia la hoja de estilo y los archivos enlazados en la carpeta de salida.
 
 Uso (desde cualquier carpeta):
@@ -115,6 +116,11 @@ def tarjeta_sesion(s, unidad, pres, notebooks, documentos, curso):
         botones.append(boton("Presentación: próximamente"))
     for texto, ruta in documentos:
         botones.append(boton(en_linea(texto), ruta_url(ruta)))
+    for e in s.get("enlaces", []):
+        if "texto" not in e or not str(e.get("url", "")).startswith("https://"):
+            raise Error(f"Sesión {n}: cada enlace necesita «texto» y una «url» que empiece con https://")
+        href = html.escape(e["url"], quote=True)
+        botones.append(boton(en_linea(e["texto"]), href, extra=' target="_blank" rel="noopener"'))
     for nb in notebooks:
         nombre = html.escape(nb.stem.replace("_", " "))
         botones.append(boton(f"Notebook: {nombre}", ruta_url(nb), True, " download"))
