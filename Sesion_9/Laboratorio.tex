@@ -1,0 +1,159 @@
+% =====================================================================
+%  Laboratorio de la Sesión 9: PCA, MDS, Isomap y t-SNE sobre Fashion-MNIST
+%  Se incluye desde Sesion9-Variedades.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_variedades.ipynb
+% =====================================================================
+\section{Laboratorio: PCA, MDS, Isomap y t-SNE sobre Fashion-MNIST}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 1: una muestra de Fashion-MNIST}
+\begin{lstlisting}
+import numpy as np
+from sklearn.decomposition import PCA
+# cargar_fashion() es la funcion de la Sesion 8 (descarga los archivos la primera vez)
+X, y = cargar_fashion()                                  # 70 000 x 784
+m = np.random.default_rng(0).choice(len(X), 2000, replace=False)
+Xs, ys = X[m], y[m]                                      # muestra de 2000 imagenes
+pca50 = PCA(50, random_state=0).fit(Xs)
+X50 = pca50.transform(Xs)                                # 50 componentes: 86.9 % de la varianza
+\end{lstlisting}
+  \begin{itemize}
+    \item ¿Por qué una muestra? MDS e Isomap trabajan con matrices de $n\times n$: con las 70\,000 imágenes serían
+          39 GB por matriz.
+    \item Cada clase tiene entre 182 y 215 imágenes en la muestra.
+    \item MDS, Isomap y t-SNE se aplican a las 50 componentes de PCA (práctica habitual: más rápido y menos ruido).
+          Las métricas se calculan contra las 784 variables originales.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 2: los cuatro métodos}
+\begin{lstlisting}
+from sklearn.manifold import MDS, Isomap, TSNE
+metodos = {
+    "PCA":    PCA(2),
+    "MDS":    MDS(2, n_init=1, max_iter=300, random_state=0, normalized_stress="auto"),
+    "Isomap": Isomap(n_neighbors=10, n_components=2),
+    "t-SNE":  TSNE(2, perplexity=30, random_state=0),
+}
+Z = {nombre: metodo.fit_transform(Xs if nombre == "PCA" else X50)
+     for nombre, metodo in metodos.items()}
+\end{lstlisting}
+  \centering
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    & \textbf{PCA} & \textbf{MDS} & \textbf{Isomap} & \textbf{t-SNE}\\
+    \midrule
+    Tiempo (s) & 0.0 & 13.9 & 1.4 & 3.2 \\
+    Preserva & varianza & distancias & geodésicas & vecindades \\
+    Puntos nuevos & sí & no & sí & no \\
+    \bottomrule
+  \end{tabular}\\[4pt]
+  \raggedright
+  {\small MDS (SMACOF) es el más lento: cada iteración calcula las $2000^2/2$ distancias del mapa.}
+\end{frame}
+
+\begin{frame}{Paso 3: los cuatro mapas}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \includegraphics[height=6.6cm]{lab_cuatro}
+    \column{0.48\textwidth}
+    \footnotesize
+    El color es la prenda; ningún método la usa.
+    \begin{itemize}
+      \item \textbf{PCA} y \textbf{MDS} se parecen: nubes continuas con el calzado en un extremo y los pantalones
+            en otro; las prendas superiores se enciman.
+      \item \textbf{Isomap} separa algo más el calzado y los bolsos.
+      \item \textbf{t-SNE} forma islas: pantalones, bolsos, calzado (sandalia y tenis juntos, botín aparte),
+            vestidos y casi todas las camisetas. Camisa, suéter y abrigo siguen mezclados: en los píxeles, de verdad se parecen.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 4: medir en lugar de mirar}
+\begin{lstlisting}
+from scipy.stats import spearmanr
+from sklearn.manifold import trustworthiness; from sklearn.metrics import pairwise_distances
+from sklearn.model_selection import cross_val_score; from sklearn.neighbors import KNeighborsClassifier
+D, iu = pairwise_distances(Xs), np.triu_indices(len(Xs), 1)
+for nombre, Zi in Z.items():
+    T = trustworthiness(Xs, Zi, n_neighbors=10)                      # vecindades
+    rho = spearmanr(D[iu], pairwise_distances(Zi)[iu])[0]            # distancias
+    knn = cross_val_score(KNeighborsClassifier(5), Zi, ys, cv=5).mean()   # etiquetas: solo evaluar
+\end{lstlisting}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \small
+    \centering
+    \begin{tabular}{@{}lccc@{}}
+      \toprule
+      & \textbf{Confiab.} & \textbf{Spearman} & \textbf{5-NN}\\
+      \midrule
+      PCA    & 0.915 & 0.880 & 0.494 \\
+      MDS    & 0.923 & \textbf{0.912} & 0.538 \\
+      Isomap & 0.925 & 0.807 & 0.567 \\
+      t-SNE  & \textbf{0.986} & 0.710 & \textbf{0.764} \\
+      \bottomrule
+    \end{tabular}
+    \column{0.48\textwidth}
+    \small
+    \begin{itemize}
+      \item t-SNE gana en lo local: con 2 coordenadas, 5-NN acierta 0.764, casi como con las 784 variables (0.770).
+      \item Pero es el \textbf{peor} preservando distancias (0.710). MDS, que las optimiza, es el mejor (0.912). No hay un ganador: cada método preserva otra cosa.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 5: la perplejidad cambia el mapa}
+  \centering
+  \includegraphics[width=0.9\textwidth]{lab_perplejidad}
+  \raggedright
+  \begin{columns}[T]
+    \column{0.42\textwidth}
+    \small
+    \centering
+    \begin{tabular}{@{}rcc@{}}
+      \toprule
+      \textbf{Perplejidad} & \textbf{Confiab.} & \textbf{Spearman}\\
+      \midrule
+      5   & 0.984 & 0.691 \\
+      30  & 0.986 & 0.710 \\
+      200 & 0.980 & 0.758 \\
+      \bottomrule
+    \end{tabular}
+    \column{0.56\textwidth}
+    \small
+    \begin{itemize}
+      \item Con 5, muchos grupitos; con 200, islas más juntas y algo más de estructura global.
+      \item La calidad local casi no cambia: los tres mapas son ``correctos'', y ninguno es ``el'' mapa.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 6: otra semilla, otro mapa}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \includegraphics[width=\textwidth]{lab_semillas}
+    \column{0.43\textwidth}
+    \small
+    \begin{itemize}
+      \item Mismos datos y parámetros, inicio aleatorio con semillas 1 y 2.
+      \item Las islas cambian de posición y orientación: los pantalones (naranja) arriba a la izquierda en un mapa,
+            abajo en el otro.
+      \item La calidad es idéntica: confiabilidad 0.986 en ambos; 5-NN 0.765 y 0.764.
+      \item Conclusión: la posición relativa de las islas no es un resultado.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item PCA y MDS preservan la geometría global; Isomap mejora poco aquí, porque las prendas no forman una variedad
+          única y suave.
+    \item t-SNE produce el mapa más legible y el que mejor preserva vecindades (confiabilidad 0.986), a costa de las
+          distancias globales.
+    \item Las métricas (confiabilidad, correlación de distancias) convierten ``se ve mejor'' en una afirmación comprobable.
+    \item Perplejidad y semilla cambian el aspecto del mapa sin cambiar su calidad: no hay que leer posiciones ni
+          tamaños de las islas.
+    \item Las prendas superiores se enciman en todos los métodos: la dificultad está en los datos, no en la proyección.
+  \end{itemize}
+\end{frame}

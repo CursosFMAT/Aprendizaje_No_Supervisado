@@ -1,0 +1,482 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 9: Aprendizaje de variedades (manifold learning)
+%  Unidad 2: Reducción de dimensionalidad
+%  Compilar con: latexmk -pdf Sesion9-Variedades.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+
+\newcommand{\uu}{\bm{u}}
+\newcommand{\z}{\bm{z}}
+\newcommand{\X}{\mathbf{X}}
+\newcommand{\Sm}{\mathbf{S}}
+
+
+\newcommand{\yv}{\bm{y}}
+\newcommand{\C}{\mathbf{C}}
+\newcommand{\D}{\mathbf{D}}
+\newcommand{\B}{\mathbf{B}}
+\newcommand{\J}{\mathbf{J}}
+
+\title[Sesión 9: Aprendizaje de variedades]{Sesión 9: Aprendizaje de variedades (\emph{manifold learning})}
+\subtitle{Aprendizaje No Supervisado --- Unidad 2: Reducción de dimensionalidad}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 9}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item Variedades y escalamiento multidimensional (MDS)
+      \item Isomap: distancias geodésicas
+      \item t-SNE: similitudes probabilísticas y perplejidad
+      \item Riesgos al interpretar proyecciones no lineales
+      \item Laboratorio: PCA, MDS, Isomap y t-SNE sobre Fashion-MNIST
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Explicar qué preserva cada método: distancias, geodésicas o vecindades
+        \item Elegir los parámetros principales ($k$ vecinos, perplejidad)
+        \item Leer un mapa de t-SNE sin sacar conclusiones falsas
+        \item Medir la calidad de una proyección
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Variedades y escalamiento multidimensional}
+% =====================================================================
+
+\begin{frame}{Problema detonador: el rollo suizo}
+  \centering
+  \includegraphics[width=0.74\textwidth]{detonador}
+  \small
+  \begin{itemize}
+    \item 1500 puntos en $\R^3$ sobre una hoja enrollada; el color indica la posición $t$ a lo largo de la hoja.
+    \item PCA proyecta sobre un plano y \textbf{encima las capas}: la correlación (Spearman) de sus coordenadas
+          con $t$ es a lo más 0.21.
+    \item Isomap \textbf{desenrolla} la hoja: una de sus coordenadas reproduce el orden de $t$ ($|\rho| = 1.00$).
+  \end{itemize}
+  \begin{block}{Pregunta de la sesión}
+    Si los datos viven en una superficie curva, ¿qué distancias hay que preservar al reducir la dimensión?
+  \end{block}
+\end{frame}
+
+\begin{frame}{La hipótesis de la variedad}
+  \begin{columns}[c]
+    \column{0.42\textwidth}
+    \includegraphics[width=\textwidth]{geodesica}
+    \column{0.56\textwidth}
+    \small
+    \begin{itemize}
+      \item Datos de alta dimensión suelen estar cerca de una \textbf{variedad} de dimensión baja.
+            Ejemplo: las imágenes de una prenda varían por unos pocos factores (forma, grosor, pose),
+            no por 784 píxeles independientes.
+      \item Sobre una variedad curva, la distancia euclidiana puede ``atravesar'' la variedad.
+      \item En el rollo: dos puntos de capas vecinas están a 6.4 en línea recta, pero a 56 recorriendo
+            la hoja (8.7 veces más). La distancia relevante es la \textbf{geodésica}.
+    \end{itemize}
+    \begin{block}{Idea común de esta sesión}
+      Encontrar puntos $\yv_i \in \R^2$ que preserven \emph{algo} de los $\x_i$: distancias (MDS),
+      geodésicas (Isomap) o vecindades (t-SNE).
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Escalamiento multidimensional (MDS)}
+  Dadas disimilitudes $\delta_{ij}$ entre $n$ objetos, buscar $\yv_1,\dots,\yv_n \in \R^k$ con
+  \[
+    \lVert \yv_i - \yv_j \rVert \approx \delta_{ij} .
+  \]
+  \begin{itemize}
+    \item Sólo necesita la matriz $n\times n$ de disimilitudes, no las variables: sirve para distancias entre
+          ciudades, juicios de similitud entre productos o distancias de edición entre textos.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{MDS clásico (Torgerson, 1952)}
+      Solución cerrada con una eigendescomposición. Supone que las $\delta_{ij}$ son distancias euclidianas.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{MDS métrico y no métrico (Kruskal, 1964)}
+      Minimizan una función de \emph{stress} con un método iterativo. El no métrico sólo respeta el
+      \textbf{orden} de las disimilitudes.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{MDS clásico}
+  Si $\delta_{ij} = \lVert\x_i - \x_j\rVert$ con datos centrados, la matriz de productos internos
+  $\B = \X\X^\top$ se recupera de las distancias:
+  \[
+    \B = -\tfrac12\,\C\,\D^{(2)}\C ,
+    \qquad \C = \mathbf{I} - \tfrac1n\mathbf{J}_n\mathbf{J}_n^\top ,
+    \qquad D^{(2)}_{ij} = \delta_{ij}^2 .
+  \]
+  donde $\mathbf{J}_n$ es una matriz de $n\times n$ llena de unos.
+  \begin{enumerate}
+    \item Doble centrado: calcular $\B$.
+    \item Eigendescomposición $\B = \mathbf{V}\bm{\Lambda}\mathbf{V}^\top$, de mayor a menor.
+    \item Coordenadas: $\mathbf{Y} = \mathbf{V}_k\bm{\Lambda}_k^{1/2}$ \ ($n\times k$).
+  \end{enumerate}
+  \vspace{4pt}
+  \begin{block}{Con distancias euclidianas, MDS clásico es PCA}
+    $\X\X^\top$ y $\X^\top\X$ tienen los mismos eigenvalores no nulos, así que $\mathbf{Y}$ son las
+    puntuaciones de PCA. En Wine estandarizado, las coordenadas coinciden (diferencia máxima $5\times10^{-15}$,
+    salvo signo), y $\lambda_j/(n-1)$ da 4.73, 2.51, 1.45, como en la Sesión 7.
+  \end{block}
+\end{frame}
+
+\begin{frame}{MDS métrico: minimizar el \emph{stress}}
+    El \emph{stress} es una función de costo que es el residuo de la suma de cuadrados:
+  \[
+    \text{stress}(\yv_1,\dots,\yv_n) = \sum_{i<j}\big(\lVert\yv_i-\yv_j\rVert - \delta_{ij}\big)^2,
+    \qquad
+    \text{stress-1} = \sqrt{\frac{\sum_{i<j}(\lVert\yv_i-\yv_j\rVert - \delta_{ij})^2}{\sum_{i<j}\delta_{ij}^2}} .
+  \]
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+    \includegraphics[width=0.95\textwidth]{shepard_wine}
+    \column{0.4\textwidth}
+    \small
+    \begin{itemize}
+      \item Diagrama de Shepard (Wine). PCA sólo puede \textbf{acortar} distancias (proyecta); MDS métrico las
+            reparte alrededor de la diagonal: el stress-1 baja de 0.36 a 0.23.
+      \item Se minimiza con SMACOF\footnote{(Scaling by MAjorizing a COmplicated Function).}, iterativo y con mínimos locales (\texttt{n\_init} reinicios).
+            Cada iteración cuesta $O(n^2)$.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Isomap: distancias geodésicas}
+% =====================================================================
+
+\begin{frame}{Isomap (Tenenbaum, de Silva y Langford, 2000)}
+  Idea: aplicar MDS clásico, pero a distancias \textbf{geodésicas} en lugar de euclidianas.
+  \begin{enumerate}
+    \item \textbf{Grafo de vecinos}: unir cada punto con sus $k$ vecinos más cercanos; peso de la arista =
+          distancia euclidiana (localmente, la variedad es casi plana).
+    \item \textbf{Geodésicas}: distancia del camino más corto en el grafo entre cada par de puntos
+          (algoritmo de Dijkstra).
+    \item \textbf{MDS clásico} sobre la matriz de distancias geodésicas.
+  \end{enumerate}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Propiedades}
+      \begin{itemize}
+        \item Preserva la estructura \textbf{global} (distancias largas a lo largo de la variedad).
+        \item Proyecta puntos nuevos (\texttt{transform}).
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Costo}
+      Caminos más cortos: $O(n^2\log n)$; matriz de geodésicas: $n^2$ números. Para $n$ grande, submuestrear
+      o usar puntos de referencia (\emph{landmarks}).
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{El número de vecinos $k$}
+  \centering
+  \includegraphics[width=0.85\textwidth]{isomap_vecinos}
+  \raggedright
+  \begin{itemize}
+    \item $|\rho|$: correlación de Spearman entre la mejor coordenada y la posición $t$ en la hoja.
+    \item $k = 5$ a 15: el rollo se desenrolla ($|\rho| = 1.00$).
+    \item $k$ grande (30, 60): aparecen \textbf{cortocircuitos}, aristas que saltan entre capas. Las geodésicas
+          se vuelven euclidianas y el resultado se parece a PCA ($|\rho| = 0.18$).
+    \item $k$ muy pequeño: con $k = 3$ el grafo se parte en 5 componentes desconectadas y las geodésicas entre
+          ellas no existen.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitaciones de Isomap}
+  \begin{itemize}
+    \item \textbf{Sensible al ruido}: unos cuantos puntos entre capas bastan para crear un cortocircuito y
+          arruinar todas las geodésicas.
+    \item \textbf{Supone una variedad sin huecos} y ``desenrollable'' sin estirar (isométrica a una región
+          convexa del plano). Con huecos, las geodésicas rodean el hueco y se deforman.
+    \item \textbf{Una sola variedad}: si los datos forman varios grupos separados, el grafo se desconecta
+          o los une con aristas largas y poco confiables.
+    \item \textbf{Escala}: $n^2$ distancias geodésicas.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Hacia t-SNE}
+    Isomap intenta preservar \emph{todas} las distancias geodésicas, incluso las largas, que son las menos
+    confiables. t-SNE renuncia a las distancias largas y se concentra en preservar \textbf{quién es vecino de quién}.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{t-SNE: similitudes probabilísticas y perplejidad}
+% =====================================================================
+
+\begin{frame}{t-SNE (van der Maaten y Hinton, 2008)}
+  \textbf{Similitudes en el espacio original.} Probabilidad de que $\x_i$ elija a $\x_j$ como vecino,
+  con una gaussiana centrada en $\x_i$:
+  \[
+    p_{j|i} = \frac{\exp(-\lVert\x_i-\x_j\rVert^2/2\sigma_i^2)}{\sum_{l\ne i}\exp(-\lVert\x_i-\x_l\rVert^2/2\sigma_i^2)},
+    \qquad
+    p_{ij} = \frac{p_{j|i} + p_{i|j}}{2n} .
+  \]
+  \textbf{Similitudes en el mapa.} Con una distribución t de Student (un grado de libertad):
+  \[
+    q_{ij} = \frac{(1+\lVert\yv_i-\yv_j\rVert^2)^{-1}}{\sum_{l\ne m}(1+\lVert\yv_l-\yv_m\rVert^2)^{-1}} .
+  \]
+  \textbf{Objetivo.} Acercar las dos distribuciones:
+  \[
+    C = \operatorname{KL}(P\,\Vert\,Q) = \sum_{i\ne j} p_{ij}\log\frac{p_{ij}}{q_{ij}} .
+  \]
+  {\small Antecedente: SNE (Hinton y Roweis, 2002), con gaussianas en ambos espacios.}
+\end{frame}
+
+\begin{frame}{La perplejidad}
+  Cada punto tiene su propio ancho $\sigma_i$. Se elige por bisección para que la distribución $P_i = (p_{j|i})_j$
+  tenga una perplejidad fijada por el usuario:
+  \[
+    \operatorname{Perp}(P_i) = 2^{H(P_i)}, \qquad H(P_i) = -\sum_j p_{j|i}\log_2 p_{j|i} .
+  \]
+  \begin{itemize}
+    \item La perplejidad es el \textbf{número efectivo de vecinos}: si $\x_i$ repartiera su probabilidad por igual
+          entre $m$ puntos, la perplejidad sería $m$.
+    \item En regiones densas, $\sigma_i$ es pequeño; en regiones dispersas, grande. Cada punto ``ve'' el mismo
+          número de vecinos, sin importar la densidad.
+    \item Valores típicos: 5 a 50 (scikit-learn usa 30). Debe ser menor que $n$.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Consecuencia}
+    Al normalizar la densidad local, t-SNE \textbf{borra las diferencias de densidad} entre grupos. Lo veremos
+    en los riesgos.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{¿Por qué una t de Student en el mapa?}
+  \begin{columns}[c]
+    \column{0.46\textwidth}
+    \includegraphics[width=\textwidth]{colas}
+    \column{0.52\textwidth}
+    \textbf{Problema de aglomeración} (\emph{crowding}):
+    \begin{itemize}
+      \item En 50 dimensiones, un punto puede tener muchos vecinos a distancia moderada, todos equidistantes.
+            En 2 dimensiones no hay espacio para acomodarlos así.
+      \item Con una gaussiana en el mapa, los puntos moderadamente lejanos se amontonan en el centro.
+      \item La t tiene colas pesadas. A distancia 3, la gaussiana vale 0.011 y la t, 0.100 (9 veces más).
+            Una similitud moderada se reproduce colocando los puntos \textbf{más lejos} en el mapa, y los grupos
+            quedan separados.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{El gradiente: atracción y repulsión}
+  \[
+    \frac{\partial C}{\partial \yv_i} = 4\sum_{j}(p_{ij} - q_{ij})\,(\yv_i - \yv_j)\,(1+\lVert\yv_i-\yv_j\rVert^2)^{-1} .
+  \]
+  \begin{itemize}
+    \item $p_{ij} > q_{ij}$ (vecinos que en el mapa están lejos): \textbf{atracción}.
+    \item $p_{ij} < q_{ij}$ (no vecinos que en el mapa están cerca): \textbf{repulsión}.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{La KL es asimétrica}
+    \begin{itemize}
+      \item Colocar lejos a dos vecinos ($p$ grande, $q$ pequeña) cuesta mucho.
+      \item Colocar cerca a dos puntos lejanos ($p \approx 0$) cuesta poco.
+      \item Por eso t-SNE preserva bien las \textbf{vecindades locales} y poco las distancias grandes.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+\begin{frame}{t-SNE en la práctica}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \small
+    \begin{itemize}
+      \item \textbf{Exageración temprana}: las primeras 250 iteraciones multiplican $P$ por 12 para formar
+            grupos compactos.
+      \item \textbf{Inicio con PCA} (por omisión en scikit-learn): resultados más estables y algo de estructura global.
+      \item \textbf{Barnes-Hut}: aproxima las repulsiones en $O(n\log n)$; sólo para mapas de 2 o 3 dimensiones.
+      \item \textbf{Reducir primero con PCA} a unas 50 dimensiones: más rápido y menos ruido.
+      \item No tiene \texttt{transform}: no proyecta puntos nuevos; hay que recalcular el mapa.
+    \end{itemize}
+    \column{0.48\textwidth}
+    \includegraphics[width=\textwidth]{tsne_perplejidad}\\
+    \small
+    Dígitos con perplejidad 2, 30 y 300. Confiabilidad (vecindades preservadas, más adelante):
+    0.981, 0.993 y 0.985. Con 2, los dígitos se fragmentan en grupitos; con 300, los grupos se acercan.
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Riesgos al interpretar proyecciones no lineales}
+% =====================================================================
+
+\begin{frame}{Tres ilusiones de t-SNE}
+  \centering
+  \includegraphics[width=0.8\textwidth]{riesgos}\\
+  {\footnotesize Fila superior: dos primeras coordenadas de los datos originales (10 o 50 dimensiones). Fila inferior: t-SNE.}
+\end{frame}
+
+\begin{frame}{Lo que muestran los ejemplos}
+  \begin{enumerate}
+    \item \textbf{Tamaño}: un grupo 10 veces más disperso que otro aparece del mismo tamaño (cociente 1.01).
+    \item \textbf{Distancia entre grupos}: B está 4 veces más lejos de C que de A; en el mapa, a la misma distancia
+          (cociente 0.97; con perplejidad 5 o 100, 0.98 y 1.01).
+    \item \textbf{Grupos en el ruido}: con perplejidad baja, ruido gaussiano sin estructura forma grumos.
+  \end{enumerate}
+  \vspace{6pt}
+  \begin{block}{Por qué ocurre}
+    \begin{itemize}
+      \item La perplejidad fija el número de vecinos efectivos, no la escala: cada grupo se ``expande'' hasta tener
+            la misma densidad aparente.
+      \item La KL casi no penaliza las distancias grandes: la separación entre grupos queda libre.
+      \item Con pocos vecinos efectivos, las fluctuaciones aleatorias del muestreo bastan para formar grumos.
+    \end{itemize}
+  \end{block}
+  \vspace{4pt}
+  {\footnotesize Ejemplos inspirados en Wattenberg, Viégas y Johnson (2016), \emph{How to use t-SNE effectively}, Distill.}
+\end{frame}
+
+\begin{frame}{Más riesgos}
+  \begin{itemize}
+    \item \textbf{Ejes sin significado}: en t-SNE e Isomap, las coordenadas no son combinaciones de variables;
+          no hay cargas. Rotar o reflejar el mapa no cambia nada.
+    \item \textbf{Semilla e inicio}: dos corridas dan mapas distintos (posición y orientación de los grupos),
+          aunque con la misma calidad local.
+    \item \textbf{Agrupar sobre el mapa}: t-SNE crea separaciones que pueden no existir. Agrupar se hace en el espacio
+          original (Unidad 1); el mapa sirve para mostrar el resultado.
+    \item \textbf{Buscar el mapa que nos gusta}: ajustar la perplejidad o $k$ hasta ver lo que se esperaba es
+          sesgo de confirmación.
+    \item \textbf{Cortocircuitos en Isomap}: un $k$ demasiado grande o datos con ruido deforman toda la proyección.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Regla}
+    Un mapa no lineal sirve para \textbf{generar hipótesis}. Las conclusiones se comprueban en los datos originales.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Cómo medir la calidad de una proyección}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \begin{block}{Confiabilidad (Venna y Kaski, 2001)}
+      \small
+      ¿Los vecinos en el mapa también lo eran en el espacio original?
+      \[
+        T(k) = 1 - \tfrac{2}{nk(2n-3k-1)}\textstyle\sum_{i}\sum_{j\in U_k(i)}\big(r(i,j)-k\big)
+      \]
+      $U_k(i)$: puntos que están entre los $k$ vecinos de $i$ en el mapa, pero no en el original;
+      $r(i,j)$: rango de $j$ como vecino de $i$ en el original. Vale 1 si no hay intrusos.\\
+      \texttt{sklearn.manifold.trustworthiness}
+    \end{block}
+    \column{0.45\textwidth}
+    \small
+    \begin{block}{Estructura global}
+      Correlación de Spearman entre las distancias originales y las del mapa, o un diagrama de Shepard.
+    \end{block}
+    \begin{block}{Si hay etiquetas (sólo para evaluar)}
+      Exactitud de $k$ vecinos más cercanos en el mapa: ¿quedan juntas las observaciones de la misma clase?
+    \end{block}
+  \end{columns}
+  \begin{exampleblock}{Buenas prácticas}
+    Probar varias perplejidades y semillas, comparar con PCA, reportar parámetros y métricas, y no leer tamaños ni
+    distancias entre grupos.
+  \end{exampleblock}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item MDS busca puntos cuyas distancias reproduzcan las disimilitudes; el clásico es PCA cuando las distancias
+          son euclidianas.
+    \item Isomap aplica MDS a distancias geodésicas estimadas en un grafo de $k$ vecinos: desenrolla variedades,
+          pero es sensible a $k$ y al ruido.
+    \item t-SNE preserva vecindades: gaussianas con perplejidad fija en el original, t de Student en el mapa y
+          divergencia KL.
+    \item En t-SNE, los tamaños de los grupos, las distancias entre ellos y los ejes no significan nada; con perplejidad
+          baja aparece estructura en el ruido.
+    \item Ninguna proyección lo preserva todo: hay que elegir según qué se quiere ver y medirlo.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión}
+    Modelos de variables latentes: análisis factorial, PCA probabilístico e ICA. Entrega del miniproyecto 2.
+  \end{block}
+\end{frame}
+
+\end{document}
