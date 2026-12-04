@@ -1,0 +1,121 @@
+% =====================================================================
+%  Laboratorio de la Sesión 10: ICA, PCA probabilístico y análisis factorial
+%  Se incluye desde Sesion10-Variables_Latentes.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_variables_latentes.ipynb
+% =====================================================================
+\section{Laboratorio: variables latentes en la práctica}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 1: separar las voces del cóctel}
+\begin{lstlisting}
+from sklearn.decomposition import PCA, FastICA
+S = np.c_[np.sin(2*t), np.sign(np.sin(3*t)), signal.sawtooth(2*np.pi*t)]  # fuentes
+A = np.array([[1, 1, 1], [0.5, 2, 1], [1.5, 1, 2]])                      # mezcla
+X = S @ A.T                                                               # observado
+Z_pca = PCA(3, whiten=True).fit_transform(X)
+Z_ica = FastICA(3, whiten="unit-variance", random_state=0).fit_transform(X)
+\end{lstlisting}
+  \begin{itemize}
+    \item La matriz de mezcla $\A$ sólo se usa para simular; los métodos sólo ven $\X$.
+    \item \texttt{whiten=True} en PCA da componentes con varianza 1, comparables con las de FastICA.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 1: lo que recupera cada método}
+  \centering
+  \includegraphics[width=0.9\textwidth]{lab_coctel}
+  \raggedright
+  \begin{itemize}
+    \item Correlación (en valor absoluto) de cada fuente con su mejor componente: PCA, 0.75, 0.78 y 0.67;
+          FastICA, 0.997, 1.000 y 0.997, en 3 iteraciones.
+    \item FastICA devuelve las fuentes en otro orden y con signo arbitrario; en la figura se reordenaron.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 2: elegir $k$ con la verosimilitud}
+\begin{lstlisting}
+from sklearn.decomposition import FactorAnalysis
+from sklearn.model_selection import cross_val_score
+# X: 500 x 30, generado con 5 factores latentes mas ruido
+for k in range(16):
+    ppca = cross_val_score(PCA(k, svd_solver="full"), X, cv=5).mean()   # log-verosimilitud en validacion
+    fa = cross_val_score(FactorAnalysis(k, random_state=0), X, cv=5).mean()
+\end{lstlisting}
+  \begin{itemize}
+    \item \texttt{score} es la log-verosimilitud media; \texttt{cross\_val\_score} la evalúa en datos no usados para ajustar.
+    \item Dos escenarios con 5 factores: ruido con la misma varianza en las 30 variables, o con varianzas entre 0.14 y 8.25.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 2: resultados}
+  \centering
+  \includegraphics[width=0.86\textwidth]{lab_ppca_fa}
+  \raggedright
+  \small
+  \begin{itemize}
+    \item Ruido igual en todas las variables: los dos modelos eligen $k = 5$, el valor real.
+    \item Ruido distinto en cada variable: el PCA probabilístico sigue mejorando hasta $k = 15$ (usa componentes para
+          explicar el ruido de las variables más ruidosas); el análisis factorial elige 5. Sus $\psi_j$ estimadas
+          tienen correlación 0.995 con las varianzas reales; el PCA probabilístico usa una sola, $\sigma^2 = 3.15$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 3: análisis factorial de Wine}
+\begin{lstlisting}
+fa = FactorAnalysis(3, rotation="varimax", random_state=0).fit(Xs)   # Xs: Wine estandarizado
+cargas, unicidades = fa.components_.T, fa.noise_variance_
+\end{lstlisting}
+  \centering
+  \includegraphics[width=0.72\textwidth]{lab_fa_wine}
+\end{frame}
+
+\begin{frame}{Paso 3: lectura de los factores}
+    \begin{itemize}
+      \item \textbf{Factor 1}: flavonoides (0.96), fenoles totales (0.87), OD280/OD315 (0.83). \textbf{Factor 2}: intensidad
+            de color (0.82), alcohol (0.75), prolina (0.59). \textbf{Factor 3}: alcalinidad de la ceniza (0.87) y ceniza (0.61).
+      \item Lo nuevo son las \textbf{unicidades}: magnesio ($\psi = 0.83$) y ácido málico (0.72) casi no comparten varianza con
+            las demás; los flavonoides, casi toda (0.07).
+      \item Los 3 factores explican 7.56 de 13 unidades de varianza; las 3 componentes de PCA, 8.65.
+            PCA maximiza la varianza total; el análisis factorial sólo modela la compartida.
+      \item Con Wine, los factores se parecen a las componentes de PCA: las dos técnicas cuentan una historia similar.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 4: lineales contra no lineales en los dígitos}
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+    \includegraphics[width=\textwidth]{lab_comparacion}
+    \column{0.4\textwidth}
+    \footnotesize
+    \centering
+    \begin{tabular}{@{}lcc@{}}
+      \toprule
+      \textbf{Método (2D)} & \textbf{Confiab.} & \textbf{5-NN}\\
+      \midrule
+      PCA & 0.830 & 0.60 \\
+      Análisis factorial & 0.798 & 0.44 \\
+      ICA & 0.830 & 0.60 \\
+      PCA con kernel & 0.821 & 0.63 \\
+      Isomap & 0.838 & 0.70 \\
+      t-SNE & \textbf{0.993} & \textbf{0.98} \\
+      \bottomrule
+    \end{tabular}\\[4pt]
+    \raggedright
+    \begin{itemize}
+      \item ICA con 2 componentes es una rotación de PCA blanqueado: casi la misma calidad.
+      \item Para visualizar, t-SNE domina; para comprimir o interpretar, no sirve (Sesión 9).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item Con fuentes no gaussianas, ICA separa las mezclas casi perfectamente; PCA sólo las decorrelaciona.
+    \item La log-verosimilitud en validación cruzada permite elegir $k$. Si el ruido difiere entre variables, el
+          análisis factorial recupera el $k$ correcto y el PCA probabilístico lo sobrestima.
+    \item El análisis factorial con varimax da factores interpretables y, además, dice qué parte de cada variable es propia
+          (unicidad).
+    \item Para visualizar en 2D, los métodos lineales quedan lejos de t-SNE; su fuerza está en otra parte: modelos,
+          reconstrucción e interpretación.
+  \end{itemize}
+\end{frame}

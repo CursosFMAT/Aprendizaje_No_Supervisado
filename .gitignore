@@ -21,3 +21,6 @@ _site/
 
 # Soluciones de los miniproyectos (sólo para el profesor; el repositorio es público)
 Miniproyecto_*/Solucion/
+
+# Entregas de los estudiantes (datos personales; el repositorio es público)
+Miniproyecto_*/Entregas/

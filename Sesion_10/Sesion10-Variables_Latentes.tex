@@ -1,0 +1,413 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 10: Modelos de variables latentes
+%  Unidad 2: Reducción de dimensionalidad
+%  Compilar con: latexmk -pdf Sesion10-Variables_Latentes.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+
+\newcommand{\uu}{\bm{u}}
+\newcommand{\z}{\bm{z}}
+\newcommand{\X}{\mathbf{X}}
+\newcommand{\Sm}{\mathbf{S}}
+
+
+\newcommand{\W}{\mathbf{W}}
+\newcommand{\A}{\mathbf{A}}
+\newcommand{\Psim}{\bm{\Psi}}
+\newcommand{\s}{\bm{s}}
+\newcommand{\epsv}{\bm{\varepsilon}}
+
+\title[Sesión 10: Variables latentes]{Sesión 10: Modelos de variables latentes}
+\subtitle{Aprendizaje No Supervisado --- Unidad 2: Reducción de dimensionalidad}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 10}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item Modelos de variables latentes
+      \item PCA probabilístico
+      \item Análisis factorial
+      \item Análisis de componentes independientes (ICA)
+      \item Comparación de métodos lineales y no lineales
+      \item Laboratorio: ICA, PCA probabilístico y análisis factorial
+      \item Entrega del miniproyecto 2
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Escribir PCA como un modelo generativo
+        \item Distinguir PCA, análisis factorial e ICA por sus supuestos
+        \item Elegir $k$ con la verosimilitud
+        \item Elegir un método de reducción según el problema
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Modelos de variables latentes}
+% =====================================================================
+
+\begin{frame}{Problema detonador: la fiesta de cóctel}
+  \begin{columns}[c]
+    \column{0.56\textwidth}
+    \includegraphics[width=\textwidth]{detonador}
+    \column{0.42\textwidth}
+    \small
+    \begin{itemize}
+      \item Tres personas hablan a la vez (fuentes) y tres micrófonos graban mezclas distintas de las tres voces.
+      \item Sólo observamos las mezclas. ¿Podemos recuperar cada voz sin saber cómo se mezclaron?
+      \item PCA no basta: encuentra direcciones de máxima varianza, no las fuentes (lo veremos en el laboratorio).
+    \end{itemize}
+  \end{columns}
+  \vspace{6pt}
+  \begin{block}{Pregunta de la sesión}
+    ¿Qué supuestos sobre las causas ocultas de los datos permiten recuperarlas?
+  \end{block}
+\end{frame}
+
+\begin{frame}{Modelos generativos lineales}
+  Suponemos que cada observación la generan pocas variables ocultas (\textbf{latentes}):
+  \[
+    \x = \W\z + \muv + \epsv, \qquad \z \in \R^k,\ \x \in \R^d,\ k < d .
+  \]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}@{}}
+    \toprule
+    \textbf{Modelo} & \textbf{Latentes $\z$} & \textbf{Ruido $\epsv$} & \textbf{Qué se busca}\\
+    \midrule
+    PCA probabilístico & $N(\bm 0, I)$ & $N(\bm 0, \sigma^2 I)$, igual en todas las variables & subespacio principal \\
+    Análisis factorial & $N(\bm 0, I)$ & $N(\bm 0, \Psim)$, $\Psim$ diagonal & covarianza compartida \\
+    ICA & independientes, \textbf{no gaussianas} & sin ruido (en su forma básica) & las fuentes mismas \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{¿Para qué un modelo de probabilidad?}
+  \begin{block}{Ventajas de tener un modelo de probabilidad}
+    \begin{itemize}
+      \item \textbf{Verosimilitud}: compara modelos y elige $k$ con datos de validación.
+      \item \textbf{Densidad} $p(\x)$: una observación poco probable es sospechosa (Unidad 3, anomalías).
+      \item Se extiende a datos faltantes (algoritmo EM) y a mezclas de modelos.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{PCA probabilístico}
+% =====================================================================
+
+\begin{frame}{PCA probabilístico (Tipping y Bishop, 1999)}
+  \[
+    \z \sim N(\bm 0, I_k), \qquad \x \mid \z \sim N(\W\z + \muv,\ \sigma^2 I_d)
+    \quad\Longrightarrow\quad
+    \x \sim N(\muv,\ \W\W^\top + \sigma^2 I_d) .
+  \]
+  \centering
+  \includegraphics[width=0.66\textwidth]{generativo}
+  \raggedright
+  \begin{itemize}
+    \item La covarianza tiene una parte de rango $k$ ($\W\W^\top$), que es la estructura, más ruido isotrópico.
+          Con $k \ll d$ basta con unos $dk$ parámetros, en lugar de los $d(d+1)/2$ de una covarianza completa.
+    \item Derecha: el análisis factorial cambia sólo el ruido, que puede ser distinto en cada variable.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Solución de máxima verosimilitud}
+  \small
+  Con $\lambda_1 \ge \dots \ge \lambda_d$ los eigenvalores de la covarianza muestral y $\mathbf{U}_k$ sus
+  primeros eigenvectores, el máximo es explícito:
+  \[
+    \sigma^2_{\text{MV}} = \frac{1}{d-k}\sum_{j=k+1}^{d}\lambda_j ,
+    \qquad
+    \W_{\text{MV}} = \mathbf{U}_k\,(\bm{\Lambda}_k - \sigma^2 I)^{1/2}\,\mathbf{R} ,
+  \]
+  con $\mathbf{R}$ cualquier rotación.
+  \vspace{-4pt}
+  \begin{itemize}
+    \item $\sigma^2$ es el \textbf{promedio de los eigenvalores descartados}: la varianza que el modelo no explica,
+          repartida por igual. En Wine con $k = 2$: $\sigma^2 = 0.53$, el promedio de los 11 eigenvalores restantes.
+    \item $\W$ abarca el mismo subespacio que las $k$ primeras componentes principales. Cuando $\sigma^2 \to 0$, se recupera PCA.
+    \item Proyección: $\mathbb{E}[\z\mid\x] = \mathbf{M}^{-1}\W^\top(\x - \muv)$, con
+          $\mathbf{M} = \W^\top\W + \sigma^2 I$.
+  \end{itemize}
+  \begin{exampleblock}{En scikit-learn}
+    \texttt{PCA} \emph{es} el modelo probabilístico: \texttt{noise\_variance\_} es $\sigma^2$;
+    \texttt{score(X)} y \texttt{score\_samples(X)} dan la log-verosimilitud media y la de cada observación.
+  \end{exampleblock}
+\end{frame}
+
+% =====================================================================
+\section{Análisis factorial}
+% =====================================================================
+
+\begin{frame}{Análisis factorial}
+  \small
+  \[
+    \x = \W\z + \muv + \epsv, \qquad \z \sim N(\bm 0, I_k), \qquad \epsv \sim N(\bm 0, \Psim),\ \
+    \Psim = \operatorname{diag}(\psi_1,\dots,\psi_d)
+  \]
+  \[
+    \operatorname{Cov}(\x) = \W\W^\top + \Psim .
+  \]
+  \begin{itemize}
+    \item Los \textbf{factores} $\z$ explican la covarianza \emph{entre} variables; lo propio de cada variable va a
+          su \textbf{unicidad} $\psi_j$.
+    \item Con datos estandarizados: $\text{varianza} = 1 = h_j^2 + \psi_j$, con la \textbf{comunalidad}
+          $h_j^2 = \sum_k w_{jk}^2$.
+    \item No hay solución cerrada: se ajusta con EM o con un método iterativo basado en SVD
+          (\texttt{sklearn.decomposition.FactorAnalysis}).
+  \end{itemize}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Diferencia con PCA}
+      PCA explica la varianza \emph{total}, incluido el ruido de cada variable. El análisis factorial separa lo
+      compartido de lo propio.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Escala}
+      Reescalar una variable sólo reescala su fila de $\W$ y su $\psi_j$. PCA, en cambio, cambia con la escala.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Rotación de factores}
+  \begin{itemize}
+    \item Si $\mathbf{R}$ es una rotación, $\W\mathbf{R}$ da la misma covarianza:
+          $(\W\mathbf{R})(\W\mathbf{R})^\top = \W\W^\top$. Los factores sólo están determinados \textbf{salvo una rotación}.
+    \item Se aprovecha esa libertad para elegir la rotación más fácil de interpretar.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Varimax (Kaiser, 1958)}
+    Busca la rotación que maximiza la varianza de las cargas al cuadrado en cada factor: cada factor queda con
+    pocas cargas grandes y muchas cercanas a cero (``estructura simple'').
+    \texttt{FactorAnalysis(k, rotation="varimax")}.
+  \end{block}
+  \vspace{4pt}
+  \begin{alertblock}{Cuidados}
+    \begin{itemize}
+      \item Los factores no están anidados: los 2 factores de un modelo con $k = 2$ no son los 2 primeros de uno con $k = 3$.
+      \item Nombrar un factor es una interpretación, no un resultado. Conviene reportar las cargas y las unicidades.
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{Análisis de componentes independientes (ICA)}
+% =====================================================================
+
+\begin{frame}{El modelo de ICA}
+  \small
+  \[
+    \x = \A\s , \qquad s_1, \dots, s_k \ \text{independientes y no gaussianas}, \qquad \A \ \text{desconocida}.
+  \]
+  Objetivo: encontrar $\mathbf{W} \approx \A^{-1}$ tal que $\hat{\s} = \mathbf{W}\x$ tenga componentes independientes.
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{PCA busca}
+      Componentes \textbf{no correlacionadas} y ordenadas por varianza (segundo orden).
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{ICA busca}
+      Componentes \textbf{independientes}: una condición más fuerte, que usa momentos de orden superior.
+    \end{block}
+  \end{columns}
+  \vspace{4pt}
+  \begin{alertblock}{Ambigüedades inevitables}
+    \begin{itemize}
+      \item \textbf{Orden}: las fuentes salen en cualquier orden.
+      \item \textbf{Escala y signo}: $\A\s = (\A/c)(c\,\s)$; se fija la varianza de cada fuente en 1, pero el signo queda libre.
+    \end{itemize}
+  \end{alertblock}
+  {\small Aplicaciones: separar señales de audio, quitar artefactos (parpadeos) del EEG, factores en series financieras.}
+\end{frame}
+
+\begin{frame}{¿Por qué las fuentes deben ser no gaussianas?}
+  \centering
+  \includegraphics[width=0.7\textwidth]{ica_geometria}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item El blanqueo (PCA con varianza 1) deja los datos con covarianza identidad, pero aún \textbf{rotados}.
+          Con fuentes uniformes, la forma cuadrada revela la rotación correcta; ICA la encuentra.
+    \item Con fuentes gaussianas, los datos blanqueados son un círculo: todas las rotaciones son iguales.
+          Es la misma indeterminación de la rotación del análisis factorial.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Maximizar la no gaussianidad}
+  \small
+  \textbf{Idea} (teorema central del límite): una suma de variables independientes es ``más gaussiana'' que cada una.
+  Entonces una combinación $\bm{w}^\top\x$ es lo menos gaussiana posible cuando coincide con una sola fuente.
+  \vspace{4pt}
+  \begin{itemize}
+    \item \textbf{Curtosis en exceso}: $\operatorname{kurt}(y) = \mathbb{E}[y^4] - 3$ (con $\mathbb{E}[y^2] = 1$); vale 0 para la gaussiana.
+          En el cóctel, las fuentes tienen $-1.14$, $-1.85$ y $-0.97$; las mezclas, $-0.45$, $-1.09$ y $-0.38$:
+          más cerca de 0.
+    \item \textbf{Negentropía}: $J(y) = H(y_{\text{gauss}}) - H(y) \ge 0$; la gaussiana tiene la máxima entropía para una
+          varianza dada. Se aproxima con $J(y) \propto \big(\mathbb{E}[G(y)] - \mathbb{E}[G(\nu)]\big)^2$,
+          $G(u) = \log\cosh u$, $\nu \sim N(0,1)$: más robusta que la curtosis.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{FastICA (Hyvärinen y Oja, 2000)}
+    \begin{enumerate}
+      \item Centrar y blanquear $\x$ (con PCA).
+      \item Para cada componente, iterar
+            $\bm{w} \leftarrow \mathbb{E}[\x\, g(\bm{w}^\top\x)] - \mathbb{E}[g'(\bm{w}^\top\x)]\,\bm{w}$, con $g = G'$; normalizar.
+      \item Mantener los $\bm{w}$ ortogonales entre sí (uno por uno o todos a la vez).
+    \end{enumerate}
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Comparación de métodos lineales y no lineales}
+% =====================================================================
+
+\begin{frame}{Panorama de la Unidad 2}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}lp{0.2\textwidth}cccl@{}}
+    \toprule
+    \textbf{Método} & \textbf{Preserva o modela} & \textbf{Prob.} & \textbf{Nuevos} & \textbf{Reconstr.} & \textbf{Costo principal}\\
+    \midrule
+    PCA                & varianza                       & --        & sí & sí & SVD: $O(nd\min(n,d))$ \\
+    PCA probabilístico & subespacio + ruido isotrópico   & sí        & sí & sí & como PCA \\
+    Análisis factorial & covarianza compartida          & sí        & sí & sí & iterativo, $O(ndk)$ por iteración \\
+    ICA                & fuentes independientes         & --        & sí & sí & iterativo, $O(ndk)$ por iteración \\
+    \midrule
+    PCA con kernel     & varianza en el espacio del kernel & --     & sí & aprox. & $O(n^2)$ memoria, $O(n^3)$ \\
+    MDS métrico        & distancias                     & --        & no & no & $O(n^2)$ por iteración \\
+    Isomap             & distancias geodésicas          & --        & sí & no & $O(n^2\log n)$ \\
+    t-SNE              & vecindades                     & --        & no & no & $O(n\log n)$ por iteración \\
+    \bottomrule
+  \end{tabular}\\[6pt]
+  \raggedright
+  \small
+  Prob.: define una densidad $p(\x)$. Nuevos: proyecta observaciones nuevas. Reconstr.: vuelve al espacio original.
+  Las cuatro primeras son lineales: sus componentes son combinaciones de las variables y se pueden interpretar con cargas.
+\end{frame}
+
+\begin{frame}{¿Cuál usar?}
+  \begin{itemize}
+    \item \textbf{Comprimir, quitar ruido o preprocesar} para otro modelo: PCA. Es rápido, determinista y reversible;
+          aleatorizado o incremental si los datos son grandes.
+    \item \textbf{Elegir $k$ con un criterio estadístico, o necesitar una densidad}: PCA probabilístico; análisis factorial si el
+          ruido difiere entre variables.
+    \item \textbf{Interpretar variables} (encuestas, mediciones químicas): análisis factorial con rotación, o las cargas de PCA.
+    \item \textbf{Separar fuentes mezcladas} (señales, sensores): ICA.
+    \item \textbf{Visualizar} estructura no lineal: t-SNE para vecindades; Isomap o MDS si importa la geometría global.
+          Siempre con las precauciones de la Sesión 9.
+    \item \textbf{Estructura no lineal y puntos nuevos}: PCA con kernel o Isomap.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Regla práctica}
+    Empezar con PCA, que es la línea base. Un método más complejo se justifica si mejora una métrica relacionada con el objetivo:
+    verosimilitud, confiabilidad, desempeño de la tarea posterior.
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+\begin{frame}{Entrega del miniproyecto 2}
+  \begin{itemize}
+    \item Hoy se entrega el miniproyecto 2: reducción de dimensionalidad (35\,\% de la calificación).
+    \item Revisar que el notebook se ejecute completo, sin errores, con \emph{Reiniciar y ejecutar todo}, y que
+          se entregue con las salidas visibles.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item Un modelo de variables latentes explica los datos con pocas causas ocultas más ruido: $\x = \W\z + \muv + \epsv$.
+    \item PCA probabilístico: ruido isotrópico, solución cerrada, $\sigma^2$ = promedio de los eigenvalores descartados.
+          Da una verosimilitud para elegir $k$.
+    \item Análisis factorial: ruido propio de cada variable (unicidades). Los factores sólo están determinados salvo una rotación;
+          varimax facilita interpretarlos.
+    \item ICA: fuentes independientes y no gaussianas; se recuperan maximizando la no gaussianidad (FastICA), salvo orden,
+          signo y escala.
+    \item No hay un método mejor en general: cada uno preserva o modela algo distinto.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión: inicia la Unidad 3}
+    Detección de anomalías: enfoques estadísticos y basados en densidad. Planteamiento del miniproyecto 3.
+  \end{block}
+\end{frame}
+
+\end{document}
