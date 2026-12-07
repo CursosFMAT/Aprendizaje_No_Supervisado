@@ -260,7 +260,10 @@ temas = [
   "Estimación de densidad con kernels y GMM.",
   "Factor de valor atípico local (LOF).",
 ]
-laboratorio = "detección de anomalías en conjuntos de ODDS. Planteamiento del miniproyecto 3."
+laboratorio = """demostración con los conjuntos Thyroid y Cardio de ODDS: reglas univariadas clásicas y robustas, \
+distancia de Mahalanobis clásica y robusta (MCD), KDE, GMM y LOF, evaluados con ROC-AUC, precisión promedio y \
+precisión@n, y sensibilidad a los parámetros. Incluido en la presentación y en el notebook. Planteamiento del \
+miniproyecto 3."""
 
 [[sesiones]]
 numero = 12

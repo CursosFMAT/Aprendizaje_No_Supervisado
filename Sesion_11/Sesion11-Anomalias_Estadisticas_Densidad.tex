@@ -1,0 +1,523 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 11: Enfoques estadísticos y basados en densidad
+%  Unidad 3: Detección de anomalías
+%  Compilar con: latexmk -pdf Sesion11-Anomalias_Estadisticas_Densidad.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye al final con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+\newcommand{\Sig}{\bm{\Sigma}}
+
+\title[Sesión 11: Anomalías I]{Sesión 11: Detección de anomalías con enfoques estadísticos y de densidad}
+\subtitle{Aprendizaje No Supervisado --- Unidad 3: Detección de anomalías}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 11}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item ¿Qué es una anomalía?
+      \item Métodos estadísticos univariados: puntuación $z$, MAD e IQR
+      \item Distancia de Mahalanobis y su versión robusta
+      \item Estimación de densidad con kernels y GMM
+      \item Factor de valor atípico local (LOF)
+      \item Cómo se evalúa un detector cuando hay etiquetas
+      \item Laboratorio: Thyroid y Cardio de ODDS
+      \item Planteamiento del miniproyecto 3
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Distinguir anomalías puntuales, contextuales y colectivas
+        \item Usar reglas robustas en lugar de la media y la desviación estándar
+        \item Convertir una densidad en una puntuación de anomalía
+        \item Explicar cuándo hace falta un método local como LOF
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{¿Qué es una anomalía?}
+% =====================================================================
+
+\begin{frame}{Problema detonador: normal en cada variable, anómalo en conjunto}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \centering
+    \includegraphics[width=0.88\textwidth]{detonador}
+    \column{0.48\textwidth}
+    \small
+    \begin{itemize}
+      \item 300 personas (datos simulados) y una más: 184 cm y 52 kg.
+      \item Su estatura y su peso, por separado, están dentro del rango de los demás:
+            $z = 2.03$ y $z = -1.81$. Ninguna regla univariada la marca.
+      \item Pero estatura y peso están correlacionados ($r = 0.8$): ser alto y ligero a la vez es muy raro.
+            Su distancia de Mahalanobis es 6.32; bajo normalidad, la probabilidad de una distancia así es $2 \times 10^{-9}$.
+    \end{itemize}
+  \end{columns}
+  \vspace{4pt}
+  \begin{block}{Pregunta de la sesión}
+    ¿Cómo medir qué tan ``rara'' es una observación cuando no sabemos cuáles son anómalas?
+  \end{block}
+\end{frame}
+
+\begin{frame}{Definición y aplicaciones}
+  \begin{block}{Hawkins (1980)}
+    Una anomalía (\emph{outlier}) es una observación que se desvía tanto de las demás que despierta la sospecha de
+    haber sido generada por un mecanismo distinto.
+  \end{block}
+  \vspace{4pt}
+  \begin{itemize}
+    \item \textbf{Fraude}: transacciones con tarjeta, reclamos de seguros.
+    \item \textbf{Fallas}: sensores de máquinas, redes eléctricas, control de calidad.
+    \item \textbf{Seguridad}: intrusiones en una red, accesos inusuales.
+    \item \textbf{Salud}: pacientes con mediciones fuera de patrón (Thyroid y Cardio, en el laboratorio).
+    \item \textbf{Limpieza de datos}: errores de captura antes de agrupar o reducir dimensión.
+  \end{itemize}
+  \vspace{4pt}
+  {\small Una anomalía no siempre es un error: a veces es justo lo que interesa encontrar. Decidir qué hacer con ella
+  requiere conocer el problema.}
+\end{frame}
+
+\begin{frame}{Tipos de anomalías}
+  \centering
+  \includegraphics[width=0.8\textwidth]{tipos}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{Puntual}: una observación es rara respecto de todas las demás. Es el caso de esta sesión y de las dos siguientes.
+    \item \textbf{Contextual}: 31\,°C es normal en verano y anómalo en enero. El contexto (tiempo, lugar) se
+          incorpora como variable o se modela aparte.
+    \item \textbf{Colectiva}: cada valor del tramo plano es normal; la anomalía es la secuencia completa (por ejemplo, un
+          electrocardiograma sin latidos). Se detecta con ventanas o modelos de secuencias.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Escenarios y salida de un detector}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{Según la información disponible}
+      \begin{itemize}
+        \item \textbf{No supervisado}: los datos mezclan normales y anomalías, sin etiquetas. Es el caso típico.
+        \item \textbf{Semisupervisado (detección de novedades)}: se entrena sólo con observaciones normales y se
+              evalúan observaciones nuevas.
+        \item \textbf{Supervisado}: hay etiquetas de ambos tipos; es una clasificación muy desbalanceada.
+      \end{itemize}
+    \end{block}
+    \column{0.46\textwidth}
+    \begin{block}{Puntuación y umbral}
+      \begin{itemize}
+        \item El detector asigna una \textbf{puntuación} $s(\x)$: mayor $=$ más anómala. Ordena las observaciones.
+        \item Un \textbf{umbral} convierte el orden en una decisión. Suele fijarse por la proporción esperada de anomalías
+              o por cuántos casos se pueden revisar.
+      \end{itemize}
+    \end{block}
+  \end{columns}
+  \vspace{4pt}
+  \begin{alertblock}{Convención de scikit-learn}
+    \texttt{score\_samples} y \texttt{decision\_function} devuelven valores \emph{mayores para las observaciones normales};
+    \texttt{fit\_predict} devuelve $-1$ (anomalía) o $1$, con el umbral que fija \texttt{contamination}.
+    En el curso usamos $s(\x) = -$\texttt{score\_samples}.
+  \end{alertblock}
+\end{frame}
+
+% =====================================================================
+\section{Métodos estadísticos univariados}
+% =====================================================================
+
+\begin{frame}{Puntuación $z$}
+  \[
+    z_i = \frac{x_i - \bar x}{s}, \qquad \text{anomalía si } |z_i| > 3 .
+  \]
+  \begin{itemize}
+    \item Si los datos son normales, $P(|Z| > 3) = 0.27\,\%$: unas 3 falsas alarmas por cada 1000 observaciones.
+    \item Con varias variables: estandarizar cada una y usar $\max_j |z_{ij}|$.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{Dos problemas}
+    \begin{itemize}
+      \item \textbf{Enmascaramiento}: las anomalías inflan $\bar x$ y $s$, y así quedan con $|z|$ pequeño.
+      \item \textbf{Encubrimiento} (\emph{swamping}): el centro se desplaza hacia las anomalías y algunas observaciones
+            normales del otro lado parecen extremas.
+    \end{itemize}
+    Ambos vienen de lo mismo: la media y la desviación estándar no son robustas. Una sola observación puede
+    moverlas tanto como se quiera.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Alternativas robustas: MAD e IQR}
+  \small
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{$z$ robusta (Iglewicz y Hoaglin, 1993)}
+      \[
+        z^{\text{rob}}_i = \frac{x_i - \operatorname{mediana}(x)}{1.4826\,\operatorname{MAD}},
+      \]
+      $\operatorname{MAD} = \operatorname{mediana}_i |x_i - \operatorname{mediana}(x)|$.
+      El factor 1.4826 hace que estime $\sigma$ con datos normales. Anomalía si $|z^{\text{rob}}| > 3.5$.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Cercas de Tukey (diagrama de caja)}
+      \[
+        x < Q_1 - 1.5\,\text{IQR} \quad\text{o}\quad x > Q_3 + 1.5\,\text{IQR},
+      \]
+      $\text{IQR} = Q_3 - Q_1$. Con $3\,\text{IQR}$ se marcan sólo los ``extremos''.
+    \end{block}
+  \end{columns}
+  \vspace{4pt}
+  La mediana, la MAD y los cuartiles toleran hasta 50\,\% (mediana y MAD) o 25\,\% (cuartiles) de datos contaminados
+  sin desbocarse.
+  \vspace{4pt}
+  \begin{alertblock}{Limitaciones}
+    Suponen una distribución simétrica (con una variable sesgada se marcan muchos valores normales de la cola larga);
+    si más de la mitad de los valores son iguales, MAD $= 0$. Y ninguna regla univariada ve combinaciones raras, como en el
+    problema detonador.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Ejemplo: enmascaramiento}
+  \centering
+  \includegraphics[width=0.78\textwidth]{univariado}
+  \raggedright
+  \small
+  \begin{itemize}
+    \item 200 valores normales ($\mu = 50$, $\sigma = 5$) y 20 extremos cerca de 75. Los extremos suben la media de 49.6 a 51.9
+          y la desviación estándar de 4.6 a 8.5.
+    \item Con $|z| > 3$ sólo se detectan 3 de los 20 extremos. La $z$ robusta detecta los 20 sin falsas alarmas; las
+          cercas de Tukey, los 20 y 3 normales.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Distancia de Mahalanobis}
+% =====================================================================
+
+\begin{frame}{Distancia de Mahalanobis (Sesión 1)}
+  \[
+    d^2(\x) = (\x - \muv)^\top \Sig^{-1} (\x - \muv) .
+  \]
+  \begin{itemize}
+    \item Mide la distancia al centro en unidades de la dispersión, \textbf{teniendo en cuenta las correlaciones}:
+          los contornos de $d$ constante son elipses alineadas con los datos.
+    \item Si $\x \sim N(\muv, \Sig)$ en $\R^d$, entonces $d^2 \sim \chi^2_d$. Regla habitual: anomalía si
+          $d^2 > \chi^2_{d;\,0.975}$ (en $d = 2$, $d^2 > 7.38$).
+    \item Es la puntuación $z$ multivariada: con $d = 1$, $d^2 = z^2$. También es (salvo constantes) $-\log p(\x)$
+          de una gaussiana: un detector por densidad con un solo grupo.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{alertblock}{El mismo problema de antes}
+    Con $\bar\x$ y la covarianza muestral $\mathbf{S}$ en lugar de $\muv$ y $\Sig$, las anomalías deforman la elipse y se
+    enmascaran. Peor aún: en varias dimensiones el enmascaramiento no se ve en ninguna gráfica de una o dos variables.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Covarianza robusta: determinante de covarianza mínimo (MCD)}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{MCD (Rousseeuw, 1984)}
+      \begin{itemize}
+        \item Entre todos los subconjuntos de $h$ observaciones (por defecto $h \approx (n + d + 1)/2$), buscar el de covarianza con
+              \textbf{determinante mínimo}: la nube más compacta.
+        \item Su media y covarianza (reescaladas) estiman $\muv$ y $\Sig$ ignorando al resto.
+        \item FAST-MCD (Rousseeuw y Van Driessen, 1999) lo aproxima con pasos de concentración desde varios inicios.
+      \end{itemize}
+    \end{block}
+    \column{0.46\textwidth}
+    \begin{exampleblock}{En scikit-learn}
+      \texttt{MinCovDet().fit(X).mahalanobis(X)} da $d^2$ robustas.
+      \texttt{EllipticEnvelope(contamination=0.05)} añade el umbral.
+    \end{exampleblock}
+    \begin{alertblock}{Requisitos}
+      Un solo grupo de forma elíptica y $n$ bastante mayor que $d$ (al menos $n > 2d$; mejor $n > 5d$).
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Ejemplo: covarianza clásica contra MCD}
+  \centering
+  \includegraphics[width=0.66\textwidth]{mahalanobis}
+  \raggedright
+  \small
+  \begin{itemize}
+    \item 270 observaciones con correlación 0.8 y 30 contaminantes (10\,\%) agrupados. La covarianza clásica estima una correlación de 0.35:
+          la elipse se ensancha hacia los contaminantes y sólo detecta 11 de 30.
+    \item El MCD estima 0.83 y detecta los 30. A cambio marca 15 de 270 normales: con el umbral del 97.5\,\% se esperan unas 7, y
+          la elipse robusta es algo más estrecha.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Estimación de densidad con kernels y GMM}
+% =====================================================================
+
+\begin{frame}{Anomalía = observación poco probable}
+  \begin{itemize}
+    \item Si conocemos la densidad $p(\x)$ de los datos normales, la puntuación natural es
+          \[ s(\x) = -\log \hat p(\x). \]
+    \item Mahalanobis es el caso de una sola gaussiana. Para datos con varios grupos o formas arbitrarias
+          hacen falta densidades más flexibles:
+    \begin{itemize}
+      \item \textbf{GMM} (Sesión 4): mezcla de gaussianas, paramétrica.
+      \item \textbf{Estimación de densidad con kernels (KDE)}: no paramétrica.
+    \end{itemize}
+    \item Se ajusta con todos los datos (contaminados), así que se supone que las anomalías son pocas y no forman una región
+          densa propia.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Estimación de densidad con kernels (KDE)}
+  \small
+  \[
+    \hat p_h(\x) = \frac{1}{n\,h^d} \sum_{i=1}^{n} K\!\left(\frac{\x - \x_i}{h}\right),
+    \qquad K(\bm u) = (2\pi)^{-d/2} e^{-\|\bm u\|^2/2}.
+  \]
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \includegraphics[width=\textwidth]{kde}
+    \column{0.48\textwidth}
+    \footnotesize
+    \begin{itemize}
+      \item Una ``campana'' sobre cada observación; el \textbf{ancho de banda} $h$ controla la suavidad.
+            $h = 0.1$ sigue el ruido; $h = 2$ borra los dos grupos.
+      \item $h$ se puede elegir maximizando la verosimilitud en validación cruzada (aquí $h = 0.25$).
+      \item En scikit-learn, \texttt{score\_samples} de \texttt{KernelDensity(bandwidth=h)} da $\log \hat p$.
+      \item Con muchas dimensiones hacen falta muchísimos datos (maldición de la dimensionalidad), y un solo $h$
+            para todas las variables exige estandarizar.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{GMM como detector}
+  \small
+  \[
+    \hat p(\x) = \sum_{k=1}^{K} \pi_k\, N(\x \mid \muv_k, \Sig_k), \qquad s(\x) = -\log \hat p(\x)
+  \]
+  \begin{columns}[T]
+  \column{0.34\textwidth}
+  \includegraphics[width=\textwidth]{gmm}
+  \column{0.64\textwidth}
+  \footnotesize
+  \begin{itemize}
+    \item \texttt{score\_samples} de \texttt{GaussianMixture} da $\log \hat p(\x)$.
+    \item $K$ y el tipo de covarianza se eligen con BIC, como en la Sesión 4. A diferencia de KDE, el costo
+          de evaluar no crece con $n$.
+    \item El umbral en el percentil 2 de $\log \hat p$ ($-6.0$, en rojo) marca a los dos puntos alejados
+          ($\log \hat p = -26.9$ y $-16.4$), pero no al punto entre los dos grupos ($-4.0$): las colas de ambos
+          componentes le dan densidad suficiente.
+  \end{itemize}
+  \begin{alertblock}{Cuidado}
+    El modelo que mejor estima la densidad no es necesariamente el mejor detector: la verosimilitud premia ajustar bien la
+    región densa, y para detectar importa el orden en las colas. Lo veremos en el laboratorio.
+  \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Factor de valor atípico local (LOF)}
+% =====================================================================
+
+\begin{frame}{Cuando la densidad cambia de una región a otra}
+  \centering
+  \includegraphics[width=0.74\textwidth]{lof}
+  \raggedright
+  \small
+  \begin{itemize}
+    \item Un grupo denso, uno disperso y el punto $o_1$, cerca del grupo denso pero fuera de él.
+    \item Con una densidad global, todo el grupo disperso parece más anómalo que $o_1$: KDE lo pone en el lugar 28 de 251
+          y la Mahalanobis robusta en el 101.
+    \item LOF compara la densidad de cada punto con la de \textbf{sus vecinos}: $o_1$ queda en primer lugar.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Definición de LOF (Breunig et al., 2000)}
+  \small
+  Con $N_k(p)$ los $k$ vecinos más cercanos de $p$ y $\text{dist}_k(o)$ la distancia de $o$ a su $k$-ésimo vecino:
+  \begin{align*}
+    \text{alcance}_k(p, o) &= \max\{\text{dist}_k(o),\ d(p, o)\}
+      && \text{(suaviza las distancias muy pequeñas)} \\
+    \text{lrd}_k(p) &= \Big(\tfrac{1}{k}\textstyle\sum_{o \in N_k(p)} \text{alcance}_k(p, o)\Big)^{-1}
+      && \text{(densidad local de alcanzabilidad)} \\
+    \text{LOF}_k(p) &= \tfrac{1}{k}\textstyle\sum_{o \in N_k(p)} \dfrac{\text{lrd}_k(o)}{\text{lrd}_k(p)}
+      && \text{(densidad de los vecinos / densidad propia)}
+  \end{align*}
+  \begin{itemize}
+    \item $\text{LOF} \approx 1$: el punto es tan denso como sus vecinos, aunque esté en un grupo disperso
+          (mediana 1.02 en el grupo disperso y 1.06 en el denso). $\text{LOF} \gg 1$: anomalía local ($\text{LOF}(o_1) = 5.23$).
+    \item No hay un umbral universal: el valor depende de los datos y de $k$. Se usa para ordenar.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{LOF en la práctica}
+  \begin{itemize}
+    \item \textbf{Elección de $k$}: $k$ pequeño es ruidoso; Breunig et al.\ sugieren $k \ge 10$. Si las anomalías forman
+          un grupo de $m$ puntos, con $k < m$ se ven densas entre sí y LOF no las detecta (anomalías agrupadas, en el laboratorio).
+    \item \textbf{Escala}: usa distancias, así que hay que estandarizar.
+    \item \textbf{Duplicados}: muchos puntos idénticos dan distancias cero y densidades enormes.
+    \item \textbf{Costo}: una búsqueda de $k$ vecinos por punto, $O(n^2)$ en el peor caso.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{exampleblock}{En scikit-learn}
+    \texttt{LocalOutlierFactor(n\_neighbors=20).fit(X).negative\_outlier\_factor\_} da $-\text{LOF}$ de los datos de
+    entrenamiento. Para puntuar observaciones nuevas: \texttt{LocalOutlierFactor(novelty=True)} y luego \texttt{score\_samples}.
+  \end{exampleblock}
+\end{frame}
+
+% =====================================================================
+\section{Evaluación con etiquetas y comparación}
+% =====================================================================
+
+\begin{frame}{¿Cómo evaluar un detector cuando hay etiquetas?}
+  \small
+  En la práctica no hay etiquetas. En los conjuntos de prueba (como ODDS) sí: se usan \textbf{sólo para evaluar}
+  la puntuación $s(\x)$, nunca para ajustar el detector.
+  \vspace{4pt}
+  \begin{itemize}
+    \item \textbf{ROC-AUC}: probabilidad de que una anomalía elegida al azar tenga mayor puntuación que una observación
+          normal al azar. 0.5 es azar; no depende de la proporción de anomalías.
+    \item \textbf{Precisión promedio (AP)}: área bajo la curva de precisión contra exhaustividad. Su valor base es la
+          proporción de anomalías; con anomalías raras es más exigente que ROC-AUC.
+    \item \textbf{Precisión@$n$}: fracción de anomalías entre las $n$ observaciones con mayor puntuación, con $n$ = número de
+          anomalías. Responde ``si reviso los $n$ casos más sospechosos, ¿cuántos aciertos tengo?''
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Las tres evalúan el orden, no un umbral}
+    Se detallan en la Sesión 13, junto con la evaluación con pocas etiquetas.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Resumen de los detectores de hoy}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
+    \toprule
+    \textbf{Detector} & \textbf{Supone} & \textbf{Parámetros} & \textbf{Falla cuando} \\
+    \midrule
+    $z$, $z$ robusta, IQR & variables por separado, distribución simétrica & umbral & la anomalía es una combinación rara; variables sesgadas \\
+    Mahalanobis (MCD) & un grupo elíptico & umbral & hay varios grupos o formas no elípticas; $n$ pequeño frente a $d$ \\
+    GMM & mezcla de gaussianas & $K$, covarianza & las colas no son gaussianas \\
+    KDE & densidad suave & $h$ & hay muchas dimensiones; densidad distinta por regiones \\
+    LOF & anomalía = menos densa que sus vecinos & $k$ & las anomalías forman grupos de más de $k$ puntos \\
+    \bottomrule
+  \end{tabular}\\[8pt]
+  \raggedright
+  \small
+  Los tres primeros son \textbf{globales}: comparan cada punto con todo el conjunto. LOF es \textbf{local}.
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+% =====================================================================
+\section{Planteamiento del miniproyecto 3}
+% =====================================================================
+
+\begin{frame}{Miniproyecto 3: detección de anomalías en conjuntos de ODDS}
+  \small
+  \begin{itemize}
+    \item \textbf{Objetivo}: comparar detectores de anomalías de la Unidad 3 en varios conjuntos del repositorio ODDS
+          (\emph{Outlier Detection DataSets}, Rayana, 2016), relacionar su desempeño con sus supuestos y con las
+          características de cada conjunto, y recomendar uno con argumentos.
+    \item \textbf{Detectores}: los de hoy (estadísticos, densidad, LOF) y los de las sesiones 12 y 13 (bosque de aislamiento,
+          SVM de una clase, error de reconstrucción).
+    \item \textbf{Regla}: igual que en el miniproyecto 1, las etiquetas sólo se usan para evaluar (ROC-AUC, AP, precisión@$n$).
+          Los parámetros se eligen sin ellas, y se reporta qué tan sensible es cada detector a esos parámetros.
+    \item \textbf{Entrega}: Sesión 14, notebook ejecutado de principio a fin. Vale 35\,\% de la calificación.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{Enunciado}
+    El enunciado completo (conjuntos, entregables y rúbrica) se publica en la página del curso.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item Una anomalía es una observación que parece generada por otro mecanismo. Puede ser puntual, contextual o colectiva.
+    \item Un detector produce una puntuación que ordena las observaciones; el umbral es una decisión aparte.
+    \item La media y la desviación estándar se dejan enmascarar por las propias anomalías: conviene usar la mediana,
+          la MAD, el IQR o la covarianza MCD.
+    \item La distancia de Mahalanobis detecta combinaciones raras que ninguna variable muestra por sí sola.
+    \item Con una densidad estimada (KDE, GMM), la puntuación es $-\log \hat p(\x)$. Estimar bien la densidad no garantiza detectar bien.
+    \item LOF compara la densidad de cada punto con la de sus vecinos. Detecta anomalías locales, pero depende de $k$.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Próxima sesión}
+    Métodos basados en modelos: bosque de aislamiento y SVM de una clase, con PyOD.
+  \end{block}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,138 @@
+% =====================================================================
+%  Laboratorio de la Sesión 11: detectores estadísticos y de densidad en ODDS
+%  Se incluye desde Sesion11-Anomalias_Estadisticas_Densidad.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_anomalias.ipynb
+% =====================================================================
+\section{Laboratorio: Thyroid y Cardio de ODDS}
+% =====================================================================
+
+\begin{frame}[fragile]{Paso 0: los datos}
+\begin{lstlisting}
+URL = "https://github.com/Minqi824/ADBench/raw/main/adbench/datasets/Classical/{}.npz"
+datos = np.load(descargar(URL.format("38_thyroid")))  # copia de ODDS (ADBench)
+X, y = datos["X"], datos["y"].astype(int)            # y = 1: anomalia, solo para evaluar
+\end{lstlisting}
+  \small
+  \centering
+  \begin{tabular}{@{}lccl@{}}
+    \toprule
+    \textbf{Conjunto} & \textbf{$n \times d$} & \textbf{Anomalías} & \textbf{Qué es una anomalía} \\
+    \midrule
+    Thyroid & $3772 \times 6$ & 93 (2.5\,\%) & pacientes con hipertiroidismo \\
+    Cardio & $1831 \times 21$ & 176 (9.6\,\%) & cardiotocogramas patológicos \\
+    \bottomrule
+  \end{tabular}\\[4pt]
+  \raggedright
+  \begin{itemize}
+    \item ODDS reúne conjuntos de clasificación en los que una clase minoritaria se toma como anomalía.
+    \item Thyroid tiene sus 6 variables ya escaladas a $[0, 1]$ y 116 filas repetidas.
+    \item Todos los detectores reciben sólo \texttt{X}; \texttt{y} se usa al final para calcular ROC-AUC, AP y precisión@$n$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 1: reglas univariadas en una variable sesgada}
+  \centering
+  \includegraphics[width=0.6\textwidth]{lab_univariado}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item Variable 2 de Thyroid: mediana 0.003 y cola larga a la derecha. Las anomalías están casi todas en la cola.
+    \item $z > 3$ (corte 0.141): marca 39, de las cuales 34 son anomalías. Se le escapan 59 de las 93 por enmascaramiento.
+    \item $z$ robusta $> 3.5$ (corte 0.013): marca 91 de las 93, pero también 234 normales. IQR (corte 0.010): las 93 y 341 normales.
+    \item Las reglas robustas \textbf{ordenan} bien, pero su umbral fijo supone simetría: con una cola larga produce muchas falsas alarmas.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 2: Mahalanobis clásica contra robusta}
+  \begin{columns}[c]
+    \column{0.52\textwidth}
+    \includegraphics[width=\textwidth]{lab_ddplot}
+    \column{0.46\textwidth}
+    \small
+    \begin{itemize}
+      \item Gráfica de distancias (DD-plot): cada punto es un paciente; líneas en $\sqrt{\chi^2_{6;\,0.975}} = 3.80$.
+      \item Con la covarianza robusta las anomalías se separan mucho más del resto (eje vertical): la covarianza clásica las tenía
+            enmascaradas.
+      \item Con el umbral $\chi^2$: la clásica marca 214 (51 anomalías); la MCD, 1221 (las 93 anomalías y 1128 normales).
+            Los datos no son normales, así que el umbral $\chi^2$ no sirve; el orden, sí.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Paso 3: puntuaciones de todos los detectores}
+\begin{lstlisting}
+Xs = StandardScaler().fit_transform(X)
+h = GridSearchCV(KernelDensity(), {"bandwidth": np.logspace(-1.5, 0.5, 15)}, cv=5).fit(Xs).best_params_["bandwidth"]
+K = np.argmin([GaussianMixture(k, n_init=3, random_state=0).fit(Xs).bic(Xs) for k in range(1, 9)]) + 1
+S = {"z maxima": np.abs(Xs).max(axis=1),
+     "z robusta maxima": np.abs((X - med) / mad).max(axis=1),      # med, mad por columna
+     "IQR": np.maximum((q1 - X) / iqr, (X - q3) / iqr).max(axis=1),
+     "Mahalanobis clasica": EmpiricalCovariance().fit(Xs).mahalanobis(Xs),
+     "Mahalanobis MCD": MinCovDet(random_state=0).fit(Xs).mahalanobis(Xs),
+     "KDE": -KernelDensity(bandwidth=h).fit(Xs).score_samples(Xs),
+     "GMM": -GaussianMixture(K, n_init=3, random_state=0).fit(Xs).score_samples(Xs),
+     "LOF (k = 20)": -LocalOutlierFactor(n_neighbors=20).fit(Xs).negative_outlier_factor_}
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item $h$ y $K$ se eligen sin etiquetas: verosimilitud en validación cruzada y BIC. En Thyroid, $h = 0.32$ y $K = 8$;
+          en Cardio, $h = 0.61$ y $K = 8$.
+    \item En Cardio, algunas variables tienen MAD $= 0$; ahí se usa $1.2533 \times$ la desviación absoluta media.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 4: resultados}
+  \centering
+  \small
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{\textbf{Thyroid} (2.5\,\%)} & & \multicolumn{3}{c}{\textbf{Cardio} (9.6\,\%)} \\
+    \cmidrule{2-4}\cmidrule{6-8}
+    \textbf{Detector} & ROC-AUC & AP & P@$n$ & & ROC-AUC & AP & P@$n$ \\
+    \midrule
+    $z$ máxima          & 0.921 & 0.301 & 0.290 & & \textbf{0.932} & 0.553 & 0.568 \\
+    $z$ robusta máxima  & 0.987 & 0.779 & \textbf{0.720} & & 0.928 & \textbf{0.618} & \textbf{0.699} \\
+    IQR                 & \textbf{0.989} & \textbf{0.785} & \textbf{0.720} & & 0.890 & 0.387 & 0.449 \\
+    Mahalanobis clásica & 0.934 & 0.258 & 0.280 & & 0.896 & 0.464 & 0.455 \\
+    Mahalanobis MCD     & 0.986 & 0.702 & 0.656 & & 0.780 & 0.309 & 0.409 \\
+    KDE                 & 0.952 & 0.240 & 0.237 & & 0.592 & 0.172 & 0.216 \\
+    GMM                 & 0.937 & 0.173 & 0.183 & & 0.715 & 0.431 & 0.528 \\
+    LOF ($k = 20$)      & 0.674 & 0.075 & 0.075 & & 0.547 & 0.155 & 0.170 \\
+    \bottomrule
+  \end{tabular}\\[4pt]
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item En Thyroid, las versiones robustas multiplican la AP: $z$ 0.30 $\to$ 0.78; Mahalanobis 0.26 $\to$ 0.70.
+    \item En Cardio el MCD empeora: con 21 variables y un 10\,\% de anomalías, la forma elíptica de un solo grupo no se ajusta.
+    \item Un ROC-AUC de 0.95 puede venir con una AP de 0.24 (KDE en Thyroid): con anomalías raras, la AP es más informativa.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 5: sensibilidad a los parámetros}
+  \centering
+  \includegraphics[width=0.68\textwidth]{lab_sensibilidad}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{LOF}: en Thyroid la AP pasa de 0.075 con $k = 20$ a 0.50 con $k = 200$. Las 93 anomalías forman grupos: con pocos vecinos
+          se ven densas entre sí. Con $k$ grande, LOF se comporta como un detector global.
+    \item \textbf{KDE}: el $h$ que maximiza la verosimilitud (0.32 y 0.61) no es el que mejor detecta. En Cardio, $h = 3.16$ llega a
+          AP 0.57.
+    \item Estas curvas usan las etiquetas, que en un problema real no existen. Sirven para ver qué tan frágil es un detector,
+          no para elegir sus parámetros. Las líneas punteadas marcan el valor base (la proporción de anomalías).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item Los estimadores robustos (mediana, MAD, IQR, MCD) evitan el enmascaramiento: en Thyroid multiplican por más de 2.5 la AP de sus
+          versiones clásicas.
+    \item Los umbrales de libro ($|z| > 3$, $\chi^2_{0.975}$) suponen normalidad. Con datos sesgados conviene ordenar por la
+          puntuación y fijar el umbral por la capacidad de revisión.
+    \item Ningún detector gana en los dos conjuntos: el mejor en Thyroid (IQR) es mediocre en Cardio.
+    \item Los métodos de densidad dependen de $h$, $K$ o $k$, y los criterios sin etiquetas (verosimilitud, BIC) no eligen
+          necesariamente el mejor valor para detectar. LOF falla cuando las anomalías vienen en grupos.
+    \item De ahí el miniproyecto 3: comparar en varios conjuntos y explicar el desempeño por los supuestos de cada detector.
+  \end{itemize}
+\end{frame}
