@@ -1,0 +1,258 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Miniproyecto 2: reducción de dimensionalidad
+%  de rostros (eigenfaces) y agrupamiento con GMM, conjunto Olivetti (AT&T)
+%  Unidad 2: Reducción de dimensionalidad. Entrega: martes 15 de diciembre. Peso: 35 %
+%  Compilar con: latexmk -pdf Miniproyecto2-Eigenfaces_GMM.tex
+% =====================================================================
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+\usepackage[letterpaper,margin=2.2cm,top=2cm]{geometry}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\usepackage[table]{xcolor}
+\usepackage{array,tabularx,booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{filaclara}{HTML}{EAF1FB}
+\definecolor{fondocod}{HTML}{F4F6F9}
+
+\titleformat{\section}{\color{marino}\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\color{azul}\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+\setlist{topsep=2pt,itemsep=1pt}
+
+\lstset{language=Python, basicstyle=\ttfamily\small, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, keywordstyle=\color{marino}\bfseries,
+  stringstyle=\color{naranja}, commentstyle=\color{gray}\itshape, showstringspaces=false,
+  columns=fullflexible, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1}
+
+\newcommand{\hd}[1]{\leavevmode\color{white}\textbf{#1}}
+
+% Fecha de entrega: editar aquí
+\newcommand{\fechaentrega}{martes 15 de diciembre}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+\begin{center}
+  {\color{marino}\Large\bfseries Miniproyecto 2: \emph{eigenfaces} y agrupamiento de rostros con GMM}\\[4pt]
+  {\large Aprendizaje No Supervisado --- Maestría en Inteligencia Artificial, FMAT}\\[2pt]
+  Unidad 2: Reducción de dimensionalidad
+\end{center}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{0.9\textwidth}{|>{\columncolor{filaclara}\bfseries}l|X|}
+  \hline
+  Conjunto de datos & Rostros de Olivetti (AT\&T Laboratories Cambridge) \\ \hline
+  Producto          & Un notebook de Jupyter ejecutado \\ \hline
+  Modalidad         & Individual \\ \hline
+  Entrega           & \fechaentrega \\ \hline
+  Peso              & 35\,\% de la calificación del curso \\ \hline
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section{Objetivo}
+
+Reducir la dimensionalidad de un conjunto de imágenes de rostros con análisis de componentes
+principales (\emph{eigenfaces}), interpretar el espacio reducido y usarlo para agrupar los rostros por
+similitud con modelos de mezclas gaussianas (GMM), sin usar la identidad de las personas. Al final,
+la identidad se usa sólo para evaluar si los grupos encontrados corresponden a personas.
+
+El trabajo conecta las dos primeras unidades. Una imagen de $64 \times 64$ es un punto en
+$\mathbb{R}^{4096}$, pero hay sólo 400 imágenes. En ese espacio no se puede ajustar una GMM, porque
+tiene más parámetros que datos. Las \emph{eigenfaces} resuelven este problema y, además, describen
+cómo varían los rostros.
+
+% ---------------------------------------------------------------------
+\section{Datos}
+
+El conjunto de \textbf{Olivetti} (también llamado \emph{ORL} o \emph{AT\&T faces}) contiene 400 fotografías en
+escala de grises de 40 personas, 10 por persona, tomadas entre 1992 y 1994 (Samaria y Harter, 1994). Las
+fotos de una misma persona varían en iluminación, expresión facial, pequeños giros de la cabeza y uso de
+lentes. La versión de scikit-learn está recortada a $64 \times 64$ píxeles, con intensidades en $[0, 1]$.
+
+\begin{lstlisting}
+from sklearn.datasets import fetch_olivetti_faces
+caras = fetch_olivetti_faces()     # se descarga la primera vez (unos 4 MB)
+X = caras.data                     # 400 x 4096: cada fila es una imagen aplanada
+imagenes = caras.images            # 400 x 64 x 64: para mostrar las imágenes
+persona = caras.target             # 0, ..., 39: sólo para la validación externa
+\end{lstlisting}
+
+\textbf{Regla importante:} la identidad (\texttt{persona}) \emph{no} se usa para ajustar el PCA, elegir el
+número de componentes, elegir el número de grupos ni ajustar la GMM. Sólo se usa en la sección de
+validación externa y en el análisis de sensibilidad, y siempre debe quedar claro que en un problema real no
+estaría disponible.
+
+% ---------------------------------------------------------------------
+\section{Contenido del notebook}
+
+El notebook debe combinar código, resultados y texto en Markdown que explique cada decisión.
+Debe contener, en este orden, las siguientes secciones.
+
+\subsection{Introducción}
+Planteamiento del problema, descripción breve de los datos y del objetivo.
+
+\subsection{Exploración y preprocesamiento}
+\begin{itemize}
+  \item Una galería con varias fotos de al menos cinco personas.
+  \item El rostro promedio, mostrado como imagen.
+  \item Comentario sobre las fuentes de variación que se observan (iluminación, expresión, pose, lentes) y
+        sobre si conviene estandarizar los píxeles o sólo centrarlos. La decisión debe justificarse.
+\end{itemize}
+
+\subsection{PCA con la descomposición en valores singulares}
+\begin{itemize}
+  \item Calcular el PCA con NumPy a partir de la SVD de la matriz centrada, $\tilde{\mathbf{X}} = \mathbf{U}\mathbf{S}\mathbf{V}^\top$:
+        componentes, varianzas y proyecciones.
+  \item Verificar que el resultado coincide con \texttt{sklearn.decomposition.PCA}. Los vectores propios
+        pueden diferir en el signo.
+  \item Explicar por qué no conviene calcular los vectores propios de la matriz de covarianza de
+        $4096 \times 4096$. Explicar también cómo se obtienen los mismos componentes a partir de la matriz
+        $\tilde{\mathbf{X}}\tilde{\mathbf{X}}^\top$ de $400 \times 400$, que es la idea original de
+        Turk y Pentland (1991).
+\end{itemize}
+
+\subsection{\emph{Eigenfaces}, número de componentes y reconstrucción}
+\begin{itemize}
+  \item Mostrar como imágenes al menos las primeras 16 \emph{eigenfaces}, e interpretar qué variación
+        describen las primeras.
+  \item Gráfico de sedimentación y varianza explicada acumulada. Elegir el número de componentes $q$ con al
+        menos dos criterios y discutir si coinciden.
+  \item Reconstruir al menos cuatro rostros con varios valores de $q$ (por ejemplo 5, 20, 50, 100 y 200) y
+        mostrar el error cuadrático medio de reconstrucción en función de $q$.
+  \item Proyectar los datos en los dos primeros componentes y en una proyección no lineal (t-SNE o Isomap,
+        calculada sobre las proyecciones del PCA), coloreando por persona \emph{sólo para visualizar}.
+        Comentar qué tanto se separan las personas y qué riesgos tiene interpretar estas gráficas.
+\end{itemize}
+
+\subsection{Agrupamiento con GMM en el espacio de las \emph{eigenfaces}}
+\begin{itemize}
+  \item Contar cuántos parámetros tiene una GMM con $K$ componentes en dimensión $d$ para cada tipo de
+        covarianza (\texttt{spherical}, \texttt{diag}, \texttt{tied}, \texttt{full}). Comparar ese número
+        con las 400 imágenes para $d = 4096$ y para el $q$ elegido, y explicar por qué el agrupamiento se
+        hace en el espacio reducido.
+  \item Elegir el número de grupos $K$ y el tipo de covarianza \emph{sin etiquetas}, con el BIC y al menos un
+        criterio más (por ejemplo, la silueta). Recorrer un rango amplio de $K$, que incluya valores mayores
+        que 40. Explicar por qué el BIC no sirve para comparar modelos ajustados con distintos valores de $q$.
+  \item Usar varias inicializaciones (\texttt{n\_init} $\geq 5$) y semillas fijas. Reportar el valor de
+        \texttt{reg\_covar} y justificarlo si se cambia.
+  \item Además del modelo elegido, ajustar el modelo con $K = 40$, el número real de personas, para compararlo.
+\end{itemize}
+
+\subsection{Interpretación de los grupos}
+\begin{itemize}
+  \item Para al menos ocho grupos, mostrar las fotos que los forman y la media del componente, reconstruida
+        como imagen con la transformación inversa del PCA.
+  \item Usar las probabilidades posteriores (\texttt{predict\_proba}): mostrar los rostros con la asignación
+        más incierta y comentar qué tienen en común.
+  \item Describir qué criterio de similitud parece estar usando el modelo: ¿agrupa por persona o por
+        iluminación, pose o lentes?
+\end{itemize}
+
+\subsection{Validación externa y sensibilidad}
+\begin{itemize}
+  \item ARI y NMI contra la identidad del modelo elegido y del modelo con $K = 40$, y de k-medias con el mismo
+        $K$ en la misma proyección, como referencia.
+  \item Con la tabla de contingencia, identificar las personas que el modelo divide en varios grupos y los
+        grupos que mezclan varias personas, y mostrar ejemplos de ambos casos.
+  \item Sensibilidad: ARI en función de $q$ y del tipo de covarianza (con $K = 40$ fijo), en una tabla o una
+        gráfica. Comparar el $q$ que mejor agrupa con el $q$ elegido en la sección de \emph{eigenfaces}.
+  \item Estabilidad: ARI entre las particiones obtenidas con al menos 10 semillas distintas.
+\end{itemize}
+
+\subsection{Conclusiones}
+\begin{itemize}
+  \item Configuración recomendada ($q$, $K$, tipo de covarianza) y razones, apoyadas en los resultados.
+  \item Explicación del desempeño de cada tipo de covarianza a partir de lo que representa en este problema.
+        Por ejemplo: ¿por qué compartir la covarianza entre todos los grupos podría tener sentido con rostros?
+  \item Limitaciones de las \emph{eigenfaces} para separar personas (iluminación, alineación, pose) y lo que se
+        haría con más tiempo o más datos.
+  \item Un párrafo sobre las consideraciones éticas de agrupar o reconocer rostros: consentimiento,
+        privacidad y sesgos del conjunto de datos.
+\end{itemize}
+
+\subsection{Extensiones opcionales}
+Pueden sumar hasta 5 puntos adicionales, sin superar 100 en total:
+\begin{itemize}
+  \item Comparar el agrupamiento con otra representación de la Unidad 2: PCA con blanqueo, PCA con kernel,
+        análisis factorial o ICA (las \emph{ICA faces} de Bartlett et al., 2002).
+  \item Repetir el análisis con un subconjunto de \emph{Labeled Faces in the Wild}
+        (\texttt{fetch\_lfw\_people}) y comparar con Olivetti.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Requisitos técnicos}
+
+\begin{itemize}
+  \item Python 3 con NumPy, Matplotlib, SciPy y scikit-learn. Puede trabajarse en Google Colab.
+  \item Semillas fijas (\texttt{random\_state}) en todos los procesos aleatorios.
+  \item El notebook debe ejecutarse completo, sin errores, con \emph{Reiniciar y ejecutar todo}, y
+        entregarse \textbf{con las salidas visibles}.
+  \item Las imágenes se muestran en escala de grises (\texttt{cmap="gray"}) y con su tamaño de $64 \times 64$.
+        Las demás figuras llevan título, ejes rotulados y leyenda cuando corresponda.
+  \item Código propio y comentado. Si se toma código de otra fuente, se cita.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Entrega}
+
+\begin{itemize}
+  \item Archivo: \texttt{MP2\_Apellido\_Nombre.ipynb}, ejecutado.
+  \item Fecha: \fechaentrega.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Criterios de evaluación}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\rowcolors{2}{filaclara}{white}
+\begin{tabularx}{\textwidth}{|l|X|c|}
+  \hline
+  \rowcolor{marino}\hd{Criterio} & \hd{Se espera} & \hd{Puntos} \\ \hline
+  Exploración y preprocesamiento & Galería, rostro promedio y decisión de centrado o escalamiento justificada. & 5 \\ \hline
+  PCA con la SVD & Implementación correcta con NumPy, verificada contra scikit-learn; explicación del truco de $\tilde{\mathbf{X}}\tilde{\mathbf{X}}^\top$. & 15 \\ \hline
+  \emph{Eigenfaces} y reconstrucción & \emph{Eigenfaces} interpretadas; $q$ elegido con dos criterios; reconstrucciones y curva de error. & 15 \\ \hline
+  Visualización en baja dimensión & Proyecciones lineal y no lineal, comentadas con sus riesgos. & 5 \\ \hline
+  Selección del modelo GMM & Conteo de parámetros; $K$ y covarianza elegidos sin etiquetas con BIC y otro criterio; modelo con $K = 40$. & 20 \\ \hline
+  Interpretación de los grupos & Galerías y medias reconstruidas; rostros con asignación incierta; criterio de similitud identificado. & 10 \\ \hline
+  Validación externa y sensibilidad & ARI y NMI con referencia de k-medias; análisis de la tabla de contingencia; sensibilidad a $q$ y a la covarianza; estabilidad. & 10 \\ \hline
+  Conclusiones & Recomendación sustentada; desempeño explicado por los supuestos; limitaciones; consideraciones éticas. & 10 \\ \hline
+  Calidad del notebook & Reproducible, ordenado, con texto explicativo y figuras legibles. & 10 \\ \hline
+  \rowcolor{white}\multicolumn{2}{|r|}{\textbf{Total}} & \textbf{100} \\ \hline
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------
+\section*{Referencias}
+
+\begin{itemize}[leftmargin=*,label={}]
+  \item Bartlett, M. S., Movellan, J. R. y Sejnowski, T. J. (2002). Face recognition by independent component
+        analysis. \emph{IEEE Transactions on Neural Networks}, 13(6), 1450--1464.
+  \item Samaria, F. S. y Harter, A. C. (1994). Parameterisation of a stochastic model for human face
+        identification. En \emph{Proceedings of the 2nd IEEE Workshop on Applications of Computer Vision},
+        pp.~138--142.
+  \item Turk, M. y Pentland, A. (1991). Eigenfaces for recognition. \emph{Journal of Cognitive Neuroscience},
+        3(1), 71--86.
+\end{itemize}
+
+\end{document}

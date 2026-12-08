@@ -248,7 +248,10 @@ temas = [
 laboratorio = """demostración: separación de fuentes con ICA, elección del número de componentes con la \
 verosimilitud (PCA probabilístico y análisis factorial), análisis factorial de Wine con varimax y comparación \
 de métodos lineales y no lineales en los dígitos. Incluido en la presentación y en el notebook."""
-entrega = "miniproyecto 2, reducción de dimensionalidad (35 %)."
+entrega = "miniproyecto 2, reducción de dimensionalidad (35 %). Fecha de entrega: martes 15 de diciembre."
+documentos = [
+  { texto = "Miniproyecto 2 (PDF)", archivo = "Miniproyecto_2/Miniproyecto2-Eigenfaces_GMM.pdf" },
+]
 
 [[sesiones]]
 numero = 11
