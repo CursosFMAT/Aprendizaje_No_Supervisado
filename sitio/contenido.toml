@@ -252,6 +252,9 @@ entrega = "miniproyecto 2, reducción de dimensionalidad (35 %). Fecha de entreg
 documentos = [
   { texto = "Miniproyecto 2 (PDF)", archivo = "Miniproyecto_2/Miniproyecto2-Eigenfaces_GMM.pdf" },
 ]
+enlaces = [
+  { texto = "Entrega del Miniproyecto 2 (formulario)", url = "https://docs.google.com/forms/d/e/1FAIpQLScGp4FotTqSexfdqSJNB8pkQs_36JE2343AdO1XYg7ENZEtLw/viewform" },
+]
 
 [[sesiones]]
 numero = 11
