@@ -1,4 +1,4 @@
-"""Genera las figuras de la presentación de la Sesión 14 (flujo integrador y cierre del curso).
+"""Genera las figuras de la presentación de la Sesión 12 (flujo integrador y cierre del curso).
 
 Uso: python3 generar_figuras.py [nombre ...]   (requiere numpy, pandas, matplotlib y scikit-learn)
 Sin argumentos genera todas las figuras. Se guardan en PDF junto a este script; los números

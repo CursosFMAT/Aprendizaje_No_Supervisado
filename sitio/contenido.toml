@@ -60,7 +60,7 @@ peso = "35 %"
 
 [[evaluacion]]
 elemento = "Miniproyecto 3 · Detección de anomalías"
-entrega = "Sesión 14"
+entrega = "Sesión 12"
 peso = "35 %"
 
 # ---------------------------------------------------------------------
@@ -94,8 +94,8 @@ color = "u2"
 id = "unidad3"
 nombre = "Unidad 3"
 titulo = "Unidad 3 · Detección de anomalías"
-resumen = "Sesiones 11 y 14. Cierra con la entrega del miniproyecto 3."
-mapa = "Sesiones 11 y 14 · Detección de anomalías"
+resumen = "Sesiones 11 y 12. Cierra con la entrega del miniproyecto 3."
+mapa = "Sesiones 11 y 12 · Detección de anomalías"
 color = "u3"
 
 # ---------------------------------------------------------------------
@@ -272,7 +272,7 @@ precisión@n, y sensibilidad a los parámetros. Incluido en la presentación y e
 miniproyecto 3."""
 
 [[sesiones]]
-numero = 14
+numero = 12
 unidad = "unidad3"
 titulo = "Flujo integrador y cierre del curso"
 insignia = "Miniproyecto 3"
