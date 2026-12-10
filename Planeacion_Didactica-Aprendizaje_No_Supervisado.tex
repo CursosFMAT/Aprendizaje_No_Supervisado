@@ -70,7 +70,7 @@
 \begin{center}
   {\color{marino}\fontsize{28}{32}\selectfont\bfseries Aprendizaje No Supervisado}\\[10pt]
   {\color{azul}\Large\itshape Planeación didáctica}\\[10pt]
-  {\large 14 sesiones \;$\cdot$\; 2 horas por sesión \;$\cdot$\; 28 horas presenciales}\\[-4pt]
+  {\large 12 sesiones \;$\cdot$\; 2 horas por sesión \;$\cdot$\; 24 horas presenciales}\\[-4pt]
   {\color{azul}\rule{\textwidth}{0.8pt}}
 \end{center}
 
@@ -105,7 +105,7 @@ decisiones informadas.
   \item Preparar, escalar y explorar conjuntos de datos reales sin etiquetas
   \item Construir, comparar y validar modelos de agrupamiento
   \item Aplicar e interpretar técnicas de reducción de dimensionalidad
-  \item Detectar anomalías con enfoques estadísticos, de densidad y basados en modelos
+  \item Detectar anomalías con enfoques estadísticos y de densidad
   \item Entregar un flujo de aprendizaje no supervisado completo (de extremo a
         extremo) y comunicar su impacto en la toma de decisiones
 \end{itemize}
@@ -129,7 +129,7 @@ previos; los anteriores son recomendaciones para seguir el ritmo del curso.}
 {\hd{Elemento de evaluación}} & {\hd{Peso}} \\ \hline
 Miniproyecto -- Agrupamiento (sesión 6)                               & \textbf{30 \%} \\ \hline
 Miniproyecto -- Reducción de dimensionalidad (sesión 10)                & \textbf{35 \%} \\ \hline
-Miniproyecto -- Detección de anomalías (sesión 14)                     & \textbf{35 \%} \\ \hline
+Miniproyecto -- Detección de anomalías (sesión 12)                     & \textbf{35 \%} \\ \hline
 \end{tabularx}
 \end{center}
 
@@ -262,23 +262,24 @@ Miniproyecto -- Detección de anomalías (sesión 14)                     & \tex
 \bul Factor de valor atípico local (LOF) &
 \act{planteamiento del miniproyecto 3: Detección de anomalías en conjuntos de ODDS.} \\ \hline
 
-\rowcolor{uniTresB}
-\C{12} & \unidad{Unidad 3}{Detección de anomalías} &
-\textbf{Métodos basados en modelos y su evaluación (I)} &
-\bul Bosque de aislamiento (\emph{Isolation Forest}) \newline
-\bul SVM de una clase (\emph{One-Class SVM}) &
-\act{Comparativa de detectores con PyOD en un conjunto de fraude con tarjetas} \\ \hline
+% Sesiones 12 y 13 originales: no se imparten (retiradas el 2026-12-10)
+% \rowcolor{uniTresB}
+% \C{12} & \unidad{Unidad 3}{Detección de anomalías} &
+% \textbf{Métodos basados en modelos y su evaluación (I)} &
+% \bul Bosque de aislamiento (\emph{Isolation Forest}) \newline
+% \bul SVM de una clase (\emph{One-Class SVM}) &
+% \act{Comparativa de detectores con PyOD en un conjunto de fraude con tarjetas} \\ \hline
 
-\rowcolor{uniTresA}
-\C{13} & \unidad{Unidad 3}{Detección de anomalías} &
-\textbf{Métodos basados en modelos y su evaluación (II)} &
-\bul Error de reconstrucción con PCA y autoencoders \newline
-\bul Evaluación con pocas etiquetas: precisión@k, curva PR, ROC-AUC &
-\act{Comparativa de detectores con PyOD en un conjunto de fraude con tarjetas} \\ \hline
+% \rowcolor{uniTresA}
+% \C{13} & \unidad{Unidad 3}{Detección de anomalías} &
+% \textbf{Métodos basados en modelos y su evaluación (II)} &
+% \bul Error de reconstrucción con PCA y autoencoders \newline
+% \bul Evaluación con pocas etiquetas: precisión@k, curva PR, ROC-AUC &
+% \act{Comparativa de detectores con PyOD en un conjunto de fraude con tarjetas} \\ \hline
 
 % -------------- Flujo integrador y Cierre ------------------
 \rowcolor{uniTresB}
-\C{14} & \unidad{Unidad 3}{Detección de anomalías} &
+\C{12} & \unidad{Unidad 3}{Detección de anomalías} &
 \textbf{Flujo integrador y cierre del curso} &
 \bul Diseño del flujo completo: preparación, reducción, agrupamiento y anomalías\newline
 \bul Selección e interpretación de métricas\newline
@@ -300,7 +301,7 @@ Miniproyecto -- Detección de anomalías (sesión 14)                     & \tex
 \hline
 Lenguaje de programación & Python 3.10+ \\ \hline
 Bibliotecas principales  & scikit-learn, pandas, NumPy, SciPy, Matplotlib, seaborn \\ \hline
-Bibliotecas avanzadas    & PyOD, PyTorch (autoencoders) \\ \hline
+% Bibliotecas avanzadas    & PyOD, PyTorch (autoencoders) \\ \hline
 Entorno de desarrollo    & Jupyter Notebook / JupyterLab, VS Code con la extensión de Python o Google Colab \\ \hline
 Bibliografía básica      &
 James, G., Witten, D., Hastie, T., Tibshirani, R. y Taylor, J. (2023).
@@ -314,7 +315,7 @@ Bibliografía complementaria &
 Hinton, G. E. y Sejnowski, T. J. (Eds.) (1999). \emph{Unsupervised Learning:
 Foundations of Neural Computation}. MIT Press. ISBN 978-0262581684. \\ \hline
 Documentación en línea   &
-Guía de usuario de scikit-learn (\emph{Unsupervised learning}); documentación de PyOD \\ \hline
+Guía de usuario de scikit-learn (\emph{Unsupervised learning}) \\ \hline
 Conjuntos de datos       &
 \texttt{sklearn.datasets}, Fashion-MNIST, Repositorio UCI ML, ODDS (Outlier
 Detection DataSets), Kaggle, datos abiertos de INEGI y datos.gob.mx \\ \hline

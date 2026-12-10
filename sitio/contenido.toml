@@ -295,12 +295,10 @@ entrega = "miniproyecto 3, detección de anomalías (35 %)."
 software = [
   "Python 3.10 o posterior",
   "scikit-learn, pandas, NumPy, SciPy, Matplotlib, seaborn",
-  "PyOD y PyTorch (autoencoders)",
   "Jupyter Notebook / JupyterLab, VS Code o Google Colab",
 ]
 documentacion = [
   "[Guía de scikit-learn: aprendizaje no supervisado](https://scikit-learn.org/stable/unsupervised_learning.html)",
-  "[Documentación de PyOD](https://pyod.readthedocs.io/)",
   "`sklearn.datasets`, Fashion-MNIST, [Repositorio UCI](https://archive.ics.uci.edu/), [ODDS](https://odds.cs.stonybrook.edu/), Kaggle, datos abiertos de INEGI y datos.gob.mx",
 ]
 bibliografia_basica = [

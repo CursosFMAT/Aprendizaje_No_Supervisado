@@ -90,6 +90,8 @@
 * Actividad: planteamiento del miniproyecto 3: Detección de anomalías en conjuntos de ODDS.
 
 
+<!-- Sesiones 12 y 13 originales: no se imparten (retiradas el 2026-12-10)
+
 ### Sesión 12: Métodos basados en modelos y su evaluación (I)
 * Bosque de aislamiento (*Isolation Forest*) 
 * SVM de una clase (*One-Class SVM*)
@@ -100,8 +102,9 @@
 * Error de reconstrucción con PCA y autoencoders 
 * Evaluación con pocas etiquetas: precisión@k, curva PR, ROC-AUC
 * Actividad: Comparativa de detectores con PyOD en un conjunto de fraude con tarjetas
+-->
 
-### Sesión 14: Flujo integrador y cierre del curso
+### Sesión 12: Flujo integrador y cierre del curso
 * Diseño del flujo completo: preparación, reducción, agrupamiento y anomalías
 * Selección e interpretación de métricas
 * Impacto de los resultados en la toma de decisiones
