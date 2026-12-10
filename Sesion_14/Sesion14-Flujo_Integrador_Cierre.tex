@@ -1,0 +1,545 @@
+% =====================================================================
+%  Aprendizaje No Supervisado — Sesión 14: Flujo integrador y cierre del curso
+%  Unidad 3: Detección de anomalías
+%  Compilar con: latexmk -pdf Sesion14-Flujo_Integrador_Cierre.tex
+%  Figuras: python3 figuras/generar_figuras.py
+%  El laboratorio está en Laboratorio.tex (se incluye con \input)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figuras/}}
+\tikzset{caja/.style={draw=azul,fill=azul!10,rounded corners,align=center,font=\small,
+  minimum height=9mm}}
+
+% ---------- Tema (común a las presentaciones del curso) ----------
+\usetheme{Madrid}
+\usefonttheme{professionalfonts}
+\definecolor{marino}{HTML}{1F3864}
+\definecolor{azul}{HTML}{2E75B6}
+\definecolor{naranja}{HTML}{E07B22}
+\definecolor{verde}{HTML}{5B9A3C}
+\definecolor{fondocod}{HTML}{F4F6F9}
+\setbeamercolor{palette primary}{bg=marino,fg=white}
+\setbeamercolor{palette secondary}{bg=azul,fg=white}
+\setbeamercolor{palette tertiary}{bg=marino,fg=white}
+\setbeamercolor{frametitle}{bg=marino,fg=white}
+\setbeamercolor{title}{bg=marino,fg=white}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{block title}{bg=azul,fg=white}
+\setbeamercolor{block body}{bg=azul!8}
+\setbeamercolor{block title alerted}{bg=naranja,fg=white}
+\setbeamercolor{block body alerted}{bg=naranja!10}
+\setbeamercolor{block title example}{bg=verde,fg=white}
+\setbeamercolor{block body example}{bg=verde!10}
+\setbeamercolor{alerted text}{fg=naranja}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\AtBeginSection[]{
+  \begin{frame}
+    \vfill\centering
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true]{title}
+      \usebeamerfont{title}\insertsectionhead
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{marino}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{naranja}, backgroundcolor=\color{fondocod},
+  frame=single, rulecolor=\color{azul!40}, showstringspaces=false,
+  columns=fullflexible, breaklines=true, xleftmargin=4pt, xrightmargin=4pt,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+\lstset{style=py}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\bm{x}}
+\newcommand{\muv}{\bm{\mu}}
+\newcommand{\Sig}{\bm{\Sigma}}
+
+\title[Sesión 14: Flujo integrador y cierre]{Sesión 14: Flujo integrador y cierre del curso}
+\subtitle{Aprendizaje No Supervisado --- Unidad 3: Detección de anomalías}
+\author[A. Espinosa Romero]{Arturo Espinosa Romero}
+\institute[FMAT]{Maestría en Inteligencia Artificial \\ Facultad de Matemáticas}
+\date{Sesión 14}
+
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda de la sesión}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item El flujo completo: preparación, reducción, agrupamiento y anomalías
+      \item Selección e interpretación de métricas
+      \item De la puntuación a la decisión
+      \item Ética y sesgos en el análisis no supervisado
+      \item Laboratorio: un flujo completo con Cardio y una auditoría de sesgos con Adult
+      \item Síntesis del curso y temas avanzados
+      \item Entrega del miniproyecto 3
+    \end{enumerate}
+    \column{0.4\textwidth}
+    \begin{block}{Al terminar podrás}
+      \begin{itemize}
+        \item Encadenar las técnicas del curso y justificar cada decisión
+        \item Elegir la métrica que responde a tu pregunta
+        \item Fijar un umbral por costos y capacidad, no por costumbre
+        \item Revisar si un análisis trata distinto a ciertos grupos
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{El flujo completo}
+% =====================================================================
+
+\begin{frame}{Problema detonador: las etapas no son independientes}
+  \small
+  En el laboratorio de la Sesión 11 comparamos detectores en Cardio (1831 cardiotocogramas, 176 patológicos). Hoy
+  agregamos etapas antes del detector, todas elegidas \textbf{sin etiquetas}:
+  \vspace{4pt}
+  \begin{center}
+  \begin{tabular}{@{}lc@{}}
+    \toprule
+    \textbf{Flujo} & \textbf{AP} \\
+    \midrule
+    Mahalanobis con las 21 variables & 0.464 \\
+    PCA (criterio de Kaiser, 6 componentes) $\to$ Mahalanobis & \textbf{0.587} \\
+    PCA $\to$ GMM ($K = 9$ por BIC) $\to$ Mahalanobis dentro de cada grupo & 0.137 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{2pt}
+  \begin{itemize}
+    \item Reducir la dimensión mejoró el detector; agrupar antes de detectar lo hundió (el azar da 0.096).
+    \item Cada etapa cambia lo que ve la siguiente. Una decisión razonable en una etapa puede arruinar el resultado final.
+  \end{itemize}
+  \begin{block}{Pregunta de la sesión}
+    ¿Cómo se diseña, se evalúa y se usa un análisis no supervisado completo, y qué consecuencias tiene para las personas?
+  \end{block}
+\end{frame}
+
+\begin{frame}{El flujo de trabajo}
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[node distance=4mm, every node/.style={font=\scriptsize}]
+    \node[caja, minimum width=16mm] (d) {Datos y\\pregunta};
+    \node[caja, minimum width=16mm, right=of d] (p) {Preparación\\{\tiny Sesión 1}};
+    \node[caja, minimum width=16mm, right=of p] (r) {Reducción\\{\tiny Sesiones 7--10}};
+    \node[caja, minimum width=16mm, right=of r] (a) {Agrupamiento\\{\tiny Sesiones 2--6}};
+    \node[caja, minimum width=16mm, right=of a] (n) {Anomalías\\{\tiny Sesión 11}};
+    \node[caja, minimum width=16mm, right=of n, draw=naranja, fill=naranja!10] (e) {Evaluación\\e interpretación};
+    \node[caja, minimum width=16mm, right=of e, draw=verde, fill=verde!10] (t) {Decisión\\y monitoreo};
+    \foreach \u/\v in {d/p, p/r, r/a, a/n, n/e, e/t} \draw[-{Stealth}, thick, marino] (\u) -- (\v);
+    \draw[-{Stealth}, thick, naranja, dashed] (e.south) -- ++(0,-6mm) -| (p.south)
+      node[pos=0.25, below, text=naranja] {revisar supuestos y parámetros};
+    \draw[-{Stealth}, thick, verde, dashed] (t.north) -- ++(0,6mm) -| (d.north)
+      node[pos=0.25, above, text=verde] {nuevos datos, deriva, retroalimentación};
+  \end{tikzpicture}}
+  \vspace{6pt}
+  \raggedright
+  \small
+  \begin{itemize}
+    \item El orden no es fijo: a veces se agrupa en el espacio reducido, a veces se detectan anomalías antes de agrupar
+          para que no distorsionen los centros, a veces sólo se usa una etapa.
+    \item El flujo empieza por la \textbf{pregunta}: ¿qué se quiere descubrir o decidir, y quién va a usar el resultado?
+    \item Sin etiquetas no hay una métrica que diga si el flujo es correcto. Cada decisión debe poder justificarse por los
+          datos, por los supuestos del método o por el problema.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Preparación: lo que se decide antes de cualquier algoritmo}
+  \begin{columns}[c]
+    \column{0.46\textwidth}
+    \includegraphics[width=\textwidth]{escala}
+    {\scriptsize Edad e ingreso mensual simulados; los grupos verdaderos difieren en edad. Sin estandarizar, k-medias
+    corta por ingreso (ARI 0.01), que domina las distancias por estar en pesos. Estandarizando, ARI 1.00.\par}
+    \column{0.52\textwidth}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{Escala}: todo método basado en distancias euclidianas o en varianzas (k-medias, jerárquico, PCA, KDE, LOF)
+            depende de las unidades.
+      \item \textbf{Asimetría}: colas largas (montos, conteos) dominan la varianza; un logaritmo suele ayudar.
+            Para anomalías, ojo: la cola puede ser justo lo que se busca.
+      \item \textbf{Categóricas}: la codificación \emph{one-hot} crea variables binarias cuya escala hay que decidir.
+      \item \textbf{Faltantes y duplicados}: imputar cambia la densidad; los duplicados engañan a LOF y a la estimación de densidad.
+      \item \textbf{Variables redundantes}: una combinación lineal exacta de otras vuelve singular la covarianza (pasa en Cardio).
+      \item \textbf{Qué variables entran}: decide qué cuenta como ``parecido'' o ``raro''. Es también una decisión ética.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Reducción de dimensionalidad dentro del flujo}
+  \footnotesize
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Para qué sirve}
+      Quitar ruido y redundancia antes de agrupar o detectar; hacer viables los métodos de densidad y de vecinos
+      (maldición de la dimensionalidad); visualizar e interpretar.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Lo que puede ocultar}
+      PCA conserva las direcciones de \textbf{mayor} varianza. Una anomalía que rompe una correlación vive en las de
+      \textbf{menor} varianza, que son las que se descartan.
+    \end{alertblock}
+  \end{columns}
+  \vspace{4pt}
+  \centering
+  \includegraphics[width=0.64\textwidth]{pca_anomalia}\\[2pt]
+  \raggedright
+  La estrella tiene valores normales en cada variable. Por su puntaje en CP1 (97.2\,\% de la varianza) ocupa el lugar 299 de 301:
+  es de las más centrales. En CP2 es la más extrema. Para detectar, conviene revisar también las últimas componentes.
+\end{frame}
+
+\begin{frame}{Agrupamiento y anomalías: tres maneras de combinarlos}
+  \small
+  \begin{enumerate}
+    \item \textbf{Limpiar y luego agrupar}: quitar anomalías evidentes para que no muevan los centros de k-medias ni
+          las covarianzas de la GMM. DBSCAN y HDBSCAN hacen ambas cosas: los puntos de ruido son candidatos a anomalía.
+    \item \textbf{Detectar dentro de cada grupo}: comparar cada observación con su propio grupo (una Mahalanobis por grupo).
+          Funciona si las anomalías son puntos aislados alrededor de grupos normales.
+    \item \textbf{El grupo es la anomalía}: un grupo pequeño y alejado puede ser una anomalía colectiva. La
+          puntuación es el tamaño de su grupo, $-\log \hat\pi_k$.
+  \end{enumerate}
+  \vspace{4pt}
+  \begin{alertblock}{Cuál conviene depende de cómo son las anomalías}
+    Si las anomalías forman su propio grupo, la opción 2 las vuelve normales: cada una se compara con otras como ella.
+    Es lo que pasó en el problema detonador (AP 0.137), y lo que LOF hace con $k$ pequeño (Sesión 11).
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Combinar puntuaciones y documentar el flujo}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{Combinar detectores}
+      \begin{itemize}
+        \item Las puntuaciones de distintos detectores tienen escalas incomparables ($d^2$, $-\log \hat p$, LOF).
+        \item Se convierten a \textbf{rangos} (o percentiles) y se promedian (Aggarwal y Sathe, 2017).
+        \item Conviene combinar detectores que vean \emph{tipos distintos} de rareza. Promediar muchos parecidos o malos
+              diluye a los buenos (lo veremos en el laboratorio).
+      \end{itemize}
+    \end{block}
+    \column{0.46\textwidth}
+    \begin{block}{Reproducibilidad}
+      \begin{itemize}
+        \item Encadenar las etapas en un \texttt{Pipeline} de scikit-learn.
+        \item Fijar semillas y reportar la variación entre semillas.
+        \item Si se puntuarán datos nuevos, ajustar escalas y PCA sólo con los datos de referencia.
+        \item Registrar cada decisión y su motivo: qué variables, qué transformación, qué $q$, qué $K$.
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Selección e interpretación de métricas}
+% =====================================================================
+
+\begin{frame}{Qué mide cada métrica del curso}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}@{}}
+    \toprule
+    \textbf{Etapa} & \textbf{Sin etiquetas (lo habitual)} & \textbf{Con etiquetas (sólo para evaluar)} \\
+    \midrule
+    Agrupamiento & inercia, silueta, Davies--Bouldin, Calinski--Harabasz, BIC; estabilidad ante remuestreo & ARI, NMI \\
+    Reducción & varianza explicada, error de reconstrucción; en proyecciones no lineales, cuántos vecinos se conservan &
+                desempeño de la etapa siguiente (agrupar, detectar) \\
+    Anomalías & verosimilitud o BIC del modelo de densidad; estabilidad del orden & ROC-AUC, precisión promedio (AP), precisión@$k$ \\
+    \bottomrule
+  \end{tabular}\\[8pt]
+  \raggedright
+  \small
+  \begin{itemize}
+    \item Las métricas sin etiquetas miden si el método cumplió \textbf{su propio criterio} (grupos compactos, varianza
+          conservada, densidad bien estimada), no si el resultado sirve para la pregunta.
+    \item Ejemplos del curso: el $h$ de KDE con mayor verosimilitud no era el que mejor detectaba (Sesión 11); en Cardio,
+          el BIC elige $K = 9$ y con ese $K$ la GMM detecta peor que con $K = 5$ (laboratorio).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{ROC-AUC contra precisión promedio}
+  \centering
+  \includegraphics[width=0.74\textwidth]{metricas_base}\\
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item El mismo detector (puntuación normal $N(0,1)$, anómala $N(2.5,1)$) con 20\,\%, 5\,\% y 1\,\% de anomalías.
+    \item La curva ROC usa tasas dentro de cada clase, así que no cambia: AUC entre 0.955 y 0.966.
+    \item La precisión sí depende de la proporción: la AP cae de 0.894 a 0.734 y a 0.455. Con 1\,\% de anomalías, para
+          encontrar la mitad hay que revisar muchos casos normales.
+    \item La AP de un detector al azar es la proporción de anomalías (líneas punteadas). Compárala siempre con esa base.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Cómo elegir e interpretar la métrica}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{Según la pregunta}
+      \begin{itemize}
+        \item ``¿Ordena bien en general?'': ROC-AUC.
+        \item ``¿Encuentra anomalías raras sin muchas falsas alarmas?'': AP.
+        \item ``Puedo revisar $k$ casos, ¿cuántos aciertos tendré?'': precisión@$k$ y exhaustividad@$k$, con el $k$
+              que permite el presupuesto.
+        \item ``¿Los grupos coinciden con una clasificación conocida?'': ARI o NMI, sabiendo que la clasificación conocida no es la única válida.
+      \end{itemize}
+    \end{block}
+    \column{0.46\textwidth}
+    \begin{alertblock}{Al interpretar}
+      \begin{itemize}
+        \item Reportar la línea base (azar, $K = 1$, el método más simple).
+        \item Reportar la variación (semillas, submuestras); una diferencia menor que esa variación no es una diferencia.
+        \item Si las etiquetas se usaron para elegir parámetros, el resultado es optimista.
+        \item Una métrica que se vuelve objetivo deja de ser buena medida (ley de Goodhart).
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{De la puntuación a la decisión}
+% =====================================================================
+
+\begin{frame}{Una puntuación no es una decisión}
+  \small
+  \begin{center}
+  \begin{tikzpicture}[node distance=6mm, every node/.style={font=\footnotesize}]
+    \node[caja] (s) {Puntuación\\$s(\x)$};
+    \node[caja, right=of s] (o) {Orden de\\los casos};
+    \node[caja, right=of o, draw=naranja, fill=naranja!10] (u) {Umbral\\(cuántos revisar)};
+    \node[caja, right=of u, draw=verde, fill=verde!10] (a) {Acción\\(revisar, bloquear, avisar)};
+    \foreach \u/\v in {s/o, o/u, u/a} \draw[-{Stealth}, thick, marino] (\u) -- (\v);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}
+    \item El detector sólo produce el \textbf{orden}. El umbral y la acción los fija quien conoce el problema.
+    \item \textbf{Capacidad}: si un equipo puede revisar 100 casos al día, el umbral es ``los 100 más sospechosos''.
+          La métrica relevante es la precisión@100.
+    \item \textbf{Costos}: si se revisan los $k$ casos con mayor puntuación, con $C_{FP}$ el costo de revisar un caso
+          normal y $C_{FN}$ el de dejar pasar una anomalía,
+          \[
+            \text{costo}(k) = C_{FP}\, FP(k) + C_{FN}\, FN(k).
+          \]
+          El $k$ óptimo depende del cociente $C_{FN}/C_{FP}$, no de la métrica.
+    \item Estimar $FP(k)$ y $FN(k)$ requiere etiquetas: en la práctica, las de una muestra revisada a mano.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Riesgos al usar los resultados}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item \textbf{Las puntuaciones no son probabilidades}: un $d^2$ o un LOF altos no significan ``95\,\% de probabilidad
+            de fraude''. Convertirlas requiere calibrarlas con casos etiquetados (Kriegel et al., 2011).
+      \item \textbf{Retroalimentación}: sólo se etiquetan los casos que el detector marcó. Las anomalías que nunca
+            marca nunca aparecen como errores.
+      \item \textbf{Deriva}: los datos cambian (nuevos productos, nuevas prácticas, otro equipo de medición). Lo ``normal''
+            de hoy no es lo de hace un año; hay que monitorear la distribución de las puntuaciones.
+    \end{itemize}
+    \column{0.46\textwidth}
+    \begin{itemize}
+      \item \textbf{Grupos convertidos en etiquetas}: un grupo de k-medias es una región del espacio, no un ``tipo''
+            de persona o de cliente. Nombrarlo (``clientes de riesgo'') le atribuye un significado que el algoritmo no dio.
+      \item \textbf{Comunicar la incertidumbre}: estabilidad de los grupos, variación entre semillas, sensibilidad a los
+            parámetros.
+      \item \textbf{Una persona decide}: el análisis no supervisado señala candidatos para revisar; la decisión que afecta a
+            alguien debe poder explicarse y apelarse.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Ética y sesgos en el análisis no supervisado}
+% =====================================================================
+
+\begin{frame}{``Sin etiquetas'' no quiere decir ``sin sesgo''}
+  \small
+  Un método no supervisado no aprende los prejuicios de un etiquetador, pero sí refleja los datos, las variables
+  elegidas y la manera de interpretar el resultado.
+  \vspace{4pt}
+  \begin{itemize}
+    \item \textbf{Representación}: quién está en los datos y en qué proporción. Un grupo poco representado tiene, por eso mismo,
+          menor densidad.
+    \item \textbf{Medición}: la variable mide algo distinto de lo que se cree. Obermeyer et al.\ (2019) muestran un algoritmo
+          de salud que usaba el gasto como indicador de necesidad y subestimaba a los pacientes negros, en quienes se gastaba menos.
+    \item \textbf{Preparación}: codificación, escalas, imputación y variables omitidas cambian quién queda cerca de quién.
+    \item \textbf{Modelo}: un detector marca lo \emph{raro}, y raro no es lo mismo que sospechoso ni que erróneo.
+    \item \textbf{Interpretación y uso}: nombrar grupos, elegir el umbral, decidir qué pasa con quien es marcado.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Raro no es sospechoso}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \includegraphics[width=\textwidth]{sesgo}
+    \column{0.53\textwidth}
+    \small
+    \begin{itemize}
+      \item 1000 personas simuladas, ninguna anómala: el grupo A (950) y el grupo B (50), que se comporta un poco distinto.
+      \item Un detector KDE global marca al 5\,\% con menor densidad, como se haría en una auditoría.
+      \item Resultado: marca al 3.6\,\% del grupo A y al \textbf{32\,\%} del grupo B (16 de 50).
+      \item B no es más sospechoso: es más pequeño, y por eso su densidad estimada es menor.
+    \end{itemize}
+    \begin{alertblock}{Consecuencia}
+      Si ``marcado'' significa ``revisado'', ``bloqueado'' o ``negado'', el costo lo paga desproporcionadamente una minoría.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Variables sustitutas y otras fuentes de daño}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{Quitar el atributo no basta}
+      \begin{itemize}
+        \item Excluir sexo, origen o edad no impide que otras variables los codifiquen (estado civil, parentesco,
+              código postal, ocupación).
+        \item La única manera de saberlo es \textbf{medir}: comparar la tasa de alarmas, o la composición de los grupos, entre
+              grupos de interés. Para eso hay que conservar el atributo fuera del modelo.
+        \item En el laboratorio lo veremos con datos reales.
+      \end{itemize}
+    \end{block}
+    \column{0.46\textwidth}
+    \begin{block}{Privacidad}
+      \begin{itemize}
+        \item Agrupar y reducir dimensión no anonimiza: con pocas variables (edad, código postal, sexo) se puede reidentificar a una persona.
+        \item Los rostros (miniproyecto 2) son datos biométricos: requieren consentimiento y un propósito legítimo.
+        \item Los datos personales se rigen por la legislación de protección de datos de cada país.
+      \end{itemize}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Buenas prácticas}
+  \begin{itemize}
+    \item \textbf{Documentar los datos}: origen, quién está y quién falta, cómo se midió (\emph{datasheets}, Gebru et al., 2021).
+    \item \textbf{Documentar el modelo}: para qué sirve y para qué no, cómo se evaluó y en qué grupos
+          (\emph{model cards}, Mitchell et al., 2019).
+    \item \textbf{Auditar por grupos}: tasas de alarma, composición de los grupos y desempeño, desagregados.
+    \item \textbf{Revisión humana} de las decisiones que afectan a personas, con posibilidad de explicar y apelar.
+    \item \textbf{Preguntar si hace falta}: no todo lo que se puede segmentar o vigilar debe hacerse.
+  \end{itemize}
+  \vspace{4pt}
+  \begin{block}{En resumen}
+    Las decisiones técnicas del flujo (qué variables, qué escala, qué umbral) son también decisiones sobre quién resulta
+    afectado. Hay que tomarlas a sabiendas y dejarlas por escrito.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+%  Laboratorio (para omitirlo de las láminas, comentar la línea siguiente)
+\input{Laboratorio}
+% =====================================================================
+
+% =====================================================================
+\section{Síntesis del curso y temas avanzados}
+% =====================================================================
+
+\begin{frame}{Lo que vimos}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.46\textwidth}@{}}
+    \toprule
+    \textbf{Unidad} & \textbf{Métodos} & \textbf{Idea central} \\
+    \midrule
+    Fundamentos & escalas, distancias, maldición de la dimensionalidad & la noción de ``parecido'' se elige, y depende de las variables y su escala \\
+    Agrupamiento & k-medias, jerárquico, GMM, DBSCAN, HDBSCAN, espectral; validación & cada algoritmo define qué es un grupo; un índice interno mide su criterio, no la verdad \\
+    Reducción & PCA, PCA con kernel, MDS, Isomap, t-SNE, PPCA, análisis factorial, ICA & conservar varianza, distancias o vecindades son objetivos distintos; las proyecciones no lineales se miran, no se miden \\
+    Anomalías & $z$ robusta, IQR, Mahalanobis (MCD), KDE, GMM, LOF & una anomalía es rara respecto de un modelo de lo normal; la puntuación ordena, el umbral decide \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Ideas que atraviesan el curso}
+  \begin{enumerate}
+    \item \textbf{Cada método trae supuestos}: forma de los grupos, linealidad, gaussianidad, densidad homogénea.
+          Elegir un método es elegir supuestos.
+    \item \textbf{La escala y las variables deciden el resultado} antes que el algoritmo.
+    \item \textbf{Sin etiquetas no hay verdad única}: se valida con estabilidad, con varios criterios, con conocimiento del
+          problema y, cuando las hay, con etiquetas externas usadas sólo al final.
+    \item \textbf{Robustez}: la media y la covarianza se dejan arrastrar por pocos puntos; la mediana y el MCD, no.
+    \item \textbf{Variación}: inicializaciones, semillas y parámetros cambian los resultados; hay que medir cuánto.
+    \item \textbf{Interpretación responsable}: un grupo o una anomalía son hipótesis para investigar, no conclusiones.
+  \end{enumerate}
+\end{frame}
+
+%\begin{frame}{Temas avanzados para seguir}
+%  \footnotesize
+%  \begin{columns}[T]
+%    \column{0.5\textwidth}
+%    \begin{block}{Representaciones aprendidas}
+%      \begin{itemize}
+%        \item Autoencoders y autoencoders variacionales: reducción no lineal y detección por error de reconstrucción.
+%        \item Aprendizaje autosupervisado y contrastivo (SimCLR, Chen et al., 2020): representaciones sin etiquetas sobre las que luego se agrupa.
+%        \item Representaciones de modelos preentrenados (texto, imágenes) seguidas de PCA, k-medias o HDBSCAN.
+%        \item Agrupamiento profundo (DEC, Xie et al., 2016) y UMAP (McInnes et al., 2018).
+%      \end{itemize}
+%    \end{block}
+%    \column{0.46\textwidth}
+%    \begin{block}{Detección de anomalías}
+%      \begin{itemize}
+%        \item Bosque de aislamiento (Liu et al., 2008), SVM de una clase y métodos profundos; la biblioteca PyOD los reúne.
+%        \item Series de tiempo y datos en flujo: anomalías contextuales y colectivas, deriva.
+%        \item Grafos: detección de comunidades y de nodos anómalos.
+%        \item Valores $p$ conformales: umbrales con control de la tasa de falsas alarmas (Bates et al., 2023).
+%      \end{itemize}
+%    \end{block}
+%  \end{columns}
+%\end{frame}
+
+% =====================================================================
+%\section{Entrega del miniproyecto 3}
+% =====================================================================
+
+%\begin{frame}{Miniproyecto 3: detección de anomalías}
+%  \begin{itemize}
+%    \item Se entrega hoy, por el medio y con los entregables que indica el enunciado publicado en la página del curso.
+%    \item Vale 35\,\% de la calificación.
+%  \end{itemize}
+%  \vspace{6pt}
+%  \begin{block}{Lo de hoy que se aplica directamente}
+%    \begin{itemize}
+%      \item Justificar cada etapa del flujo sin usar las etiquetas.
+%      \item Comparar contra la línea base del azar y reportar la variación.
+%      \item Elegir la métrica por la pregunta y explicar qué significa el resultado para quien tendría que decidir.
+%    \end{itemize}
+%  \end{block}
+%\end{frame}
+%
+\begin{frame}{Resumen}
+  \begin{itemize}
+    \item Un análisis no supervisado es un flujo: pregunta, preparación, reducción, agrupamiento, anomalías,
+          evaluación y decisión. Las etapas interactúan: en Cardio, reducir ayudó y detectar por grupo perjudicó.
+    \item La reducción puede descartar justo las direcciones donde están las anomalías.
+    \item Las métricas sin etiquetas miden el criterio del método. Con anomalías raras, la AP informa más que el ROC-AUC;
+          siempre hay que compararla con su valor base.
+    \item El detector ordena; el umbral sale de la capacidad de revisión y de los costos.
+    \item Raro no es sospechoso: un grupo pequeño recibe más alarmas, y quitar el atributo sensible no lo evita. Hay que auditar.
+  \end{itemize}
+  \vspace{6pt}
+  \begin{block}{Cierre del curso}
+    Gracias por su trabajo durante el semestre.
+  \end{block}
+\end{frame}
+
+\end{document}

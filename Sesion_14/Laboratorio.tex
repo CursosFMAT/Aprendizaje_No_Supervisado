@@ -1,0 +1,145 @@
+% =====================================================================
+%  Laboratorio de la Sesión 14: flujo integrador con Cardio y auditoría de sesgos con Adult
+%  Se incluye desde Sesion14-Flujo_Integrador_Cierre.tex con \input{Laboratorio}
+%  El mismo código, ejecutado, está en laboratorio_flujo_integrador.ipynb
+% =====================================================================
+\section{Laboratorio: un flujo completo y una auditoría}
+% =====================================================================
+
+\begin{frame}[fragile]{Parte A, paso 0: los datos y su preparación}
+\begin{lstlisting}
+X, y = cargar_odds("6_cardio")                 # copia de ODDS (ADBench); y = 1: patologico, solo para evaluar
+Xs = StandardScaler().fit_transform(X)
+pca = PCA().fit(Xs);  Z = pca.transform(Xs)    # puntajes en todas las componentes
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item Cardio: 1831 cardiotocogramas fetales con 21 variables; 176 (9.6\,\%) son patológicos. Es el conjunto de la Sesión 11.
+    \item \textbf{Escala}: la copia de ADBench ya viene estandarizada (medias 0, desviaciones 1).
+    \item \textbf{Asimetría}: 10 variables tienen $|\text{asimetría}| > 1$; la mayor, 16.5. No las transformamos: las colas pueden
+          ser justo los casos patológicos.
+    \item \textbf{Duplicados}: 9 filas repetidas, pocas para afectar.
+    \item \textbf{Redundancia}: la covarianza tiene rango 20, no 21; una variable es combinación lineal de otras. La componente 21
+          tiene varianza 0 y dividir entre ella da números sin sentido.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 1: ¿cuántas componentes antes de detectar?}
+  \centering
+  \includegraphics[width=0.72\textwidth]{lab_pca}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item Mahalanobis en las primeras $q$ componentes: $\sum_{j \le q} z_j^2 / \lambda_j$.
+    \item Criterios sin etiquetas (Sesión 8): Kaiser ($\lambda > 1$) da $q = 6$ (71.1\,\% de la varianza) y AP 0.587; el 90\,\% de la
+          varianza da $q = 12$ y AP 0.484. Con las 20 componentes útiles, 0.464.
+    \item Aquí las anomalías se separan en las componentes de mayor varianza, al revés que en el ejemplo de la teoría.
+          El mejor valor ($q = 3$, AP 0.694) sólo se ve con las etiquetas.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 2: agrupar en el espacio reducido}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \includegraphics[width=\textwidth]{lab_grupos}
+    \column{0.43\textwidth}
+    \small
+    \begin{itemize}
+      \item GMM de covarianza completa en las 6 componentes; el BIC (con $K$ de 1 a 10) elige $K = 9$, aunque casi no cambia desde $K = 5$.
+      \item Las etiquetas, usadas sólo para interpretar, muestran que los cinco grupos con menos del 10\,\% de los datos reúnen 424
+            casos y \textbf{159 de las 176} anomalías.
+      \item Las anomalías de Cardio no son puntos aislados: forman grupos pequeños (G6, G7 y G9 tienen 60\,\%, 59\,\% y 96\,\%).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Paso 3: detectores en distintos puntos del flujo}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}llccc@{}}
+    \toprule
+    \textbf{Etapa} & \textbf{Detector} & \textbf{ROC-AUC} & \textbf{AP} & \textbf{P@$n$} \\
+    \midrule
+    Variables originales & (1) $z$ robusta máxima (Sesión 11) & 0.928 & 0.618 & 0.699 \\
+                         & (2) Mahalanobis & 0.896 & 0.464 & 0.455 \\
+    Componentes          & (3) Mahalanobis, 6 componentes & 0.936 & 0.587 & 0.568 \\
+                         & (4) Mahalanobis, 12 componentes & 0.914 & 0.484 & 0.494 \\
+                         & (5) LOF ($k = 20$), 6 componentes & 0.580 & 0.185 & 0.227 \\
+    Grupos (GMM, $K = 9$) & (6) GMM: $-\log \hat p$ & 0.705 & 0.247 & 0.295 \\
+                         & (7) Tamaño del grupo: $-\log \hat\pi_k$ & 0.888 & 0.543 & 0.602 \\
+                         & (8) Mahalanobis dentro de su grupo & 0.585 & 0.137 & 0.176 \\
+    Combinación          & Promedio de rangos de (1), (3) y (7) & 0.936 & \textbf{0.704} & \textbf{0.744} \\
+                         & Promedio de rangos de los 8 & 0.879 & 0.414 & 0.386 \\
+    \bottomrule
+  \end{tabular}\\[4pt]
+  \raggedright
+  \scriptsize
+  \begin{itemize}
+    \item Como las anomalías forman grupos, los detectores que comparan con vecinos o con el propio grupo (5, 6, 8) fallan, y el tamaño
+          del grupo (7) funciona. Pero (7) es frágil: con $K = 5, 7, 9, 10$ su AP es 0.466, 0.500, 0.543 y 0.336.
+    \item Combinar un detector por etapa (variables, componentes, grupos) supera a cada uno. Ojo: elegimos esos tres después de ver la tabla,
+          así que 0.704 es optimista. Promediar los 8 sin criterio da 0.414: los malos diluyen a los buenos.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 4: de la puntuación a la decisión}
+  \centering
+  \includegraphics[width=0.8\textwidth]{lab_decision}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item Con Mahalanobis en 6 componentes: revisar los 50 casos más sospechosos da 35 patológicos (precisión 0.70, exhaustividad 0.20);
+          revisar 300 da 138 (0.46 y 0.78); para llegar a 165 de 176 hay que revisar 500.
+    \item Si dejar pasar un caso patológico cuesta lo mismo que una revisión innecesaria, lo óptimo es revisar 148. Si cuesta 5 veces más, 368;
+          si cuesta 20 veces más, 598 (exhaustividad 0.97 con precisión 0.29).
+    \item La misma puntuación, con la misma AP, lleva a decisiones muy distintas: el umbral lo fijan los costos, que dependen del problema.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Parte B, paso 5: auditoría de un detector con Adult}
+\begin{lstlisting}
+df = fetch_openml("adult", version=2, as_frame=True).frame.dropna()     # censo de EE. UU. de 1994
+NUM = ["age", "education-num", "hours-per-week", "capital-gain", "capital-loss"]  # log1p en capital
+CAT = ["workclass", "marital-status", "occupation", "relationship"]                # one-hot
+Z = PCA(10, random_state=0).fit_transform(codificar(df, CAT))           # sin raza, sexo ni pais
+s = -GaussianMixture(10, n_init=2, random_state=0).fit(Z).score_samples(Z)
+alarma = s > np.quantile(s, 0.95)                                        # el 5 % mas raro
+print(pd.Series(alarma).groupby(df["sex"]).mean())
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item Escenario: un detector elige el 5\,\% de registros más atípicos para una revisión. 45\,222 personas sin datos faltantes;
+          32.5\,\% mujeres; 86.0\,\% blancas, 9.3\,\% negras, 2.9\,\% asiáticas o de islas del Pacífico, 1.0\,\% amerindias o esquimales y 0.8\,\% de otra raza
+          (categorías del censo).
+    \item Comparamos dos versiones del detector: \textbf{con} raza, sexo y país de origen entre las variables, y \textbf{sin} ellas.
+          Los atributos se conservan aparte sólo para auditar.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Paso 6: ¿a quién marca el detector?}
+  \centering
+  \includegraphics[width=0.74\textwidth]{lab_sesgo}
+  \raggedright
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{Con} los atributos: marca al 4.1\,\% de las personas blancas y al 10.4\,\%, 13.4\,\% y 9.2\,\% de las negras, asiáticas y amerindias.
+          Ser de un grupo pequeño basta para ser ``raro''.
+    \item \textbf{Sin} ellos, las tasas por raza se igualan (4.4\,\% a 5.2\,\%). Pero las mujeres siguen recibiendo más alarmas: 6.9\,\% contra 4.1\,\%
+          (6.1--6.2\,\% contra 4.4--4.5\,\% con otras tres semillas).
+    \item La variable sustituta es el parentesco: ``esposa'' (4.6\,\% de los registros) recibe 11.4\,\% de alarmas y ``esposo'' (41.3\,\%) sólo 2.3\,\%.
+          Quitar el sexo no impidió que el detector lo usara.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusiones del laboratorio}
+  \begin{itemize}
+    \item Las etapas interactúan: en Cardio, reducir a 6 componentes mejoró a Mahalanobis (AP 0.464 $\to$ 0.587), y detectar dentro de cada
+          grupo lo hundió (0.137), porque las anomalías forman grupos propios.
+    \item Agrupar sirvió para \emph{entender} las anomalías: el tamaño del grupo fue un buen detector, aunque frágil ante $K$.
+    \item Los criterios sin etiquetas (Kaiser, BIC) dan valores razonables, no los óptimos. Las etiquetas muestran cuánto se pierde, pero no
+          están disponibles en un problema real.
+    \item La AP no fija el umbral: con la misma puntuación, el número de casos a revisar va de 148 a 598 según los costos.
+    \item En Adult, un detector sin atributos sensibles siguió marcando más a las mujeres a través del parentesco. Sólo se descubre auditando
+          con el atributo guardado aparte.
+  \end{itemize}
+\end{frame}

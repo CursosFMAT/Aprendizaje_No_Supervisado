@@ -32,8 +32,8 @@ rama = "main"
 
 # Tarjetas de datos generales
 [[datos]]
-titulo = "14 sesiones"
-texto = "de 2 horas (28 horas presenciales)"
+titulo = "12 sesiones"
+texto = "de 2 horas (24 horas presenciales)"
 
 [[datos]]
 titulo = "3 unidades"
@@ -94,8 +94,8 @@ color = "u2"
 id = "unidad3"
 nombre = "Unidad 3"
 titulo = "Unidad 3 · Detección de anomalías"
-resumen = "Sesiones 11 a 14. Cierra con la entrega del miniproyecto 3."
-mapa = "Sesiones 11–14 · Detección de anomalías"
+resumen = "Sesiones 11 y 14. Cierra con la entrega del miniproyecto 3."
+mapa = "Sesiones 11 y 14 · Detección de anomalías"
 color = "u3"
 
 # ---------------------------------------------------------------------
@@ -272,26 +272,6 @@ precisión@n, y sensibilidad a los parámetros. Incluido en la presentación y e
 miniproyecto 3."""
 
 [[sesiones]]
-numero = 12
-unidad = "unidad3"
-titulo = "Métodos basados en modelos y su evaluación (I)"
-temas = [
-  "Bosque de aislamiento (*Isolation Forest*).",
-  "SVM de una clase (*One-Class SVM*).",
-]
-laboratorio = "comparativa de detectores con PyOD en un conjunto de fraude con tarjetas."
-
-[[sesiones]]
-numero = 13
-unidad = "unidad3"
-titulo = "Métodos basados en modelos y su evaluación (II)"
-temas = [
-  "Error de reconstrucción con PCA y autoencoders.",
-  "Evaluación con pocas etiquetas: precisión@k, curva PR y ROC-AUC.",
-]
-laboratorio = "comparativa de detectores con PyOD en un conjunto de fraude con tarjetas."
-
-[[sesiones]]
 numero = 14
 unidad = "unidad3"
 titulo = "Flujo integrador y cierre del curso"
@@ -303,6 +283,9 @@ temas = [
   "Ética y sesgos en el análisis no supervisado.",
   "Síntesis del curso y temas avanzados.",
 ]
+laboratorio = """demostración en dos partes. Con Cardio (ODDS): un flujo completo de preparación, PCA, GMM y detectores \
+de la sesión 11, con métricas y elección del umbral por costos. Con Adult (censo de EE. UU.): auditoría de las tasas de \
+alarma de un detector por sexo y raza, con y sin esos atributos. Incluido en la presentación y en el notebook."""
 entrega = "miniproyecto 3, detección de anomalías (35 %)."
 
 # ---------------------------------------------------------------------
