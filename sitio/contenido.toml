@@ -40,8 +40,8 @@ titulo = "3 unidades"
 texto = "agrupamiento, reducción de dimensionalidad y anomalías"
 
 [[datos]]
-titulo = "3 miniproyectos"
-texto = "uno al cierre de cada unidad"
+titulo = "2 miniproyectos y un examen"
+texto = "miniproyectos al cierre de las unidades 1 y 2; examen teórico final"
 
 [[datos]]
 titulo = "8 créditos"
@@ -59,8 +59,8 @@ entrega = "Sesión 10"
 peso = "35 %"
 
 [[evaluacion]]
-elemento = "Miniproyecto 3 · Detección de anomalías"
-entrega = "Sesión 12"
+elemento = "Examen teórico final · Agrupamiento y reducción de dimensionalidad"
+entrega = "Al cierre del curso (fecha por anunciar)"
 peso = "35 %"
 
 # ---------------------------------------------------------------------
@@ -94,7 +94,7 @@ color = "u2"
 id = "unidad3"
 nombre = "Unidad 3"
 titulo = "Unidad 3 · Detección de anomalías"
-resumen = "Sesiones 11 y 12. Cierra con la entrega del miniproyecto 3."
+resumen = "Sesiones 11 y 12. Cierra con la síntesis del curso."
 mapa = "Sesiones 11 y 12 · Detección de anomalías"
 color = "u3"
 
@@ -268,14 +268,12 @@ temas = [
 ]
 laboratorio = """demostración con los conjuntos Thyroid y Cardio de ODDS: reglas univariadas clásicas y robustas, \
 distancia de Mahalanobis clásica y robusta (MCD), KDE, GMM y LOF, evaluados con ROC-AUC, precisión promedio y \
-precisión@n, y sensibilidad a los parámetros. Incluido en la presentación y en el notebook. Planteamiento del \
-miniproyecto 3."""
+precisión@n, y sensibilidad a los parámetros. Incluido en la presentación y en el notebook."""
 
 [[sesiones]]
 numero = 12
 unidad = "unidad3"
 titulo = "Flujo integrador y cierre del curso"
-insignia = "Miniproyecto 3"
 temas = [
   "Diseño del flujo completo: preparación, reducción, agrupamiento y anomalías.",
   "Selección e interpretación de métricas.",
@@ -286,7 +284,7 @@ temas = [
 laboratorio = """demostración en dos partes. Con Cardio (ODDS): un flujo completo de preparación, PCA, GMM y detectores \
 de la sesión 11, con métricas y elección del umbral por costos. Con Adult (censo de EE. UU.): auditoría de las tasas de \
 alarma de un detector por sexo y raza, con y sin esos atributos. Incluido en la presentación y en el notebook."""
-entrega = "miniproyecto 3, detección de anomalías (35 %)."
+entrega = "examen teórico final sobre agrupamiento y reducción de dimensionalidad (35 %); fecha por anunciar."
 
 # ---------------------------------------------------------------------
 #  Software y recursos

@@ -87,7 +87,7 @@
 * Puntuación $z$, IQR y distancia de Mahalanobis
 * Estimación de densidad con kernels y GMM
 * Factor de valor atípico local (LOF)
-* Actividad: planteamiento del miniproyecto 3: Detección de anomalías en conjuntos de ODDS.
+* Actividad: Laboratorio de detectores estadísticos y de densidad en los conjuntos Thyroid y Cardio de ODDS
 
 
 <!-- Sesiones 12 y 13 originales: no se imparten (retiradas el 2026-12-10)
@@ -110,4 +110,4 @@
 * Impacto de los resultados en la toma de decisiones
 * Ética y sesgos en el análisis no supervisado 
 * Síntesis del curso y temas avanzados
-* Actividad: Entrega del miniproyecto 3
+* Actividad: Laboratorio de flujo completo con Cardio y auditoría de sesgos con Adult
