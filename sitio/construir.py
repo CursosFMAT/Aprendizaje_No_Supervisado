@@ -6,6 +6,8 @@ Lee el texto de sitio/contenido.toml y busca los materiales en el repositorio:
   - notebooks de la sesión N:     Sesion_N/*.ipynb
   - otros documentos:             campo «documentos» de cada sesión en contenido.toml
   - enlaces externos:             campo «enlaces» de cada sesión (p. ej. formularios de entrega)
+  - calificaciones:               campo «calificaciones» de cada sesión: un CSV con columnas
+                                  matricula,calificacion que se muestra como tabla con buscador
 Genera index.html, copia la hoja de estilo y los archivos enlazados en la carpeta de salida.
 
 Uso (desde cualquier carpeta):
@@ -17,6 +19,7 @@ En GitHub, el flujo .github/workflows/pagina.yml ejecuta este script y publica _
 Sólo usa la biblioteca estándar de Python (3.11 o posterior).
 """
 import argparse
+import csv
 import html
 import re
 import shutil
@@ -95,6 +98,25 @@ def materiales(sesion):
     return pres, notebooks, documentos
 
 
+def leer_calificaciones(sesion):
+    """Lee el CSV de calificaciones de una sesión: lista de (matrícula, calificación)."""
+    n = sesion["numero"]
+    c = sesion["calificaciones"]
+    if "titulo" not in c or "archivo" not in c:
+        raise Error(f"Sesión {n}: «calificaciones» necesita «titulo» y «archivo»")
+    ruta = RAIZ / c["archivo"]
+    if not ruta.is_file():
+        raise Error(f"Sesión {n}: no existe el archivo de calificaciones {c['archivo']}")
+    with open(ruta, newline="", encoding="utf-8") as f:
+        lector = csv.DictReader(f)
+        if lector.fieldnames != ["matricula", "calificacion"]:
+            raise Error(f"{c['archivo']}: las columnas deben ser «matricula,calificacion»")
+        filas = [(r["matricula"].strip(), r["calificacion"].strip()) for r in lector]
+    if not filas:
+        raise Error(f"{c['archivo']}: no tiene calificaciones")
+    return ruta, filas
+
+
 # ----------------------------------------------------------------------
 # HTML
 # ----------------------------------------------------------------------
@@ -128,6 +150,22 @@ def tarjeta_sesion(s, unidad, pres, notebooks, documentos, curso):
                  f"{curso['rama']}/{ruta_url(nb)}")
         botones.append(boton("Abrir en Colab", colab, True, ' target="_blank" rel="noopener"'))
     notas = ""
+    if s.get("calificaciones"):
+        _, filas = leer_calificaciones(s)
+        cuerpo = "\n".join(f'            <tr><td>{html.escape(m)}</td><td class="num">{html.escape(c)}</td></tr>'
+                           for m, c in filas)
+        notas += f"""
+        <details class="calificaciones">
+          <summary>{en_linea(s['calificaciones']['titulo'])}</summary>
+          <label>Busca tu matrícula: <input type="search" inputmode="numeric" autocomplete="off" placeholder="Matrícula"></label>
+          <p class="sin-resultados" hidden>No se encontró esa matrícula.</p>
+          <table class="tabla">
+            <thead><tr><th>Matrícula</th><th style="text-align:right">Calificación</th></tr></thead>
+            <tbody>
+{cuerpo}
+            </tbody>
+          </table>
+        </details>"""
     if s.get("laboratorio"):
         notas += f'\n        <p class="nota"><b>Laboratorio:</b> {en_linea(s["laboratorio"])}</p>'
     if s.get("entrega"):
@@ -253,10 +291,27 @@ def pagina(datos, tarjetas_por_unidad):
 <footer>
   <div class="contenedor">{en_linea(c['pie'])}</div>
 </footer>
-
+{BUSCADOR if any(s.get("calificaciones") for s in datos["sesiones"]) else ""}
 </body>
 </html>
 """
+
+
+# Filtra las tablas de calificaciones por matrícula (ignora ceros a la izquierda y espacios).
+BUSCADOR = """<script>
+document.querySelectorAll("details.calificaciones").forEach(function (d) {
+  var campo = d.querySelector("input"), filas = d.querySelectorAll("tbody tr"), aviso = d.querySelector(".sin-resultados");
+  var norm = function (v) { return v.replace(/\\s+/g, "").replace(/^0+/, "").toLowerCase(); };
+  campo.addEventListener("input", function () {
+    var q = norm(campo.value), vistas = 0;
+    filas.forEach(function (f) {
+      var ver = !q || norm(f.cells[0].textContent).indexOf(q) === 0;
+      f.hidden = !ver; if (ver) vistas++;
+    });
+    aviso.hidden = vistas > 0;
+  });
+});
+</script>"""
 
 
 # ----------------------------------------------------------------------
@@ -321,7 +376,8 @@ def construir(salida):
         if s["unidad"] not in unidades:
             raise Error(f"Sesión {s['numero']}: la unidad {s['unidad']!r} no existe")
         pres, notebooks, documentos = materiales(s)
-        for archivo in ([pres] if pres else []) + notebooks + [r for _, r in documentos]:
+        extra = [leer_calificaciones(s)[0]] if s.get("calificaciones") else []
+        for archivo in ([pres] if pres else []) + notebooks + [r for _, r in documentos] + extra:
             a_copiar.append(archivo)
             if not en_git(archivo):
                 avisos.append(f"{archivo.relative_to(RAIZ)} no está en git: no se publicará hasta hacer commit")

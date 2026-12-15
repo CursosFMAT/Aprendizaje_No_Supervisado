@@ -93,5 +93,15 @@ h2:first-child{margin-top:0}
 .recursos ul{margin:0;padding-left:18px;font-size:15px}
 .bibliografia li{margin-bottom:8px}
 
+/* Calificaciones */
+.calificaciones{margin-top:14px;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;background:var(--fondo2)}
+.calificaciones summary{cursor:pointer;font-weight:700;color:var(--primario)}
+.calificaciones label{display:block;margin:10px 0 4px;font-size:15px}
+.calificaciones input{font:inherit;padding:6px 10px;border:1px solid var(--borde);border-radius:8px;background:var(--fondo);
+  color:var(--texto);width:min(220px,100%)}
+.calificaciones .tabla{font-size:15px;max-width:360px}
+.calificaciones .tabla td.num{font-weight:600}
+.sin-resultados{color:var(--acento);font-size:14px;margin:6px 0}
+
 footer{border-top:1px solid var(--borde);padding:20px 0;color:var(--suave);font-size:14px}
 [hidden]{display:none!important}
