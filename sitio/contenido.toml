@@ -256,6 +256,7 @@ documentos = [
 enlaces = [
   { texto = "Entrega del Miniproyecto 2 (formulario)", url = "https://docs.google.com/forms/d/e/1FAIpQLScGp4FotTqSexfdqSJNB8pkQs_36JE2343AdO1XYg7ENZEtLw/viewform" },
 ]
+calificaciones = { titulo = "Calificaciones del Miniproyecto 2", archivo = "Miniproyecto_2/Calificaciones_MP2.csv" }
 
 [[sesiones]]
 numero = 11
