@@ -6,7 +6,8 @@ Lee el texto de sitio/contenido.toml y busca los materiales en el repositorio:
   - notebooks de la sesión N:     Sesion_N/*.ipynb
   - otros documentos:             campo «documentos» de cada sesión en contenido.toml
   - enlaces externos:             campo «enlaces» de cada sesión (p. ej. formularios de entrega)
-  - calificaciones:               campo «calificaciones» de cada sesión: un CSV con columnas
+  - calificaciones:               campo «calificaciones» de cada sesión: una tabla {titulo, archivo}
+                                  o una lista de ellas; cada archivo es un CSV con columnas
                                   matricula,calificacion que se muestra como tabla con buscador
 Genera index.html, copia la hoja de estilo y los archivos enlazados en la carpeta de salida.
 
@@ -98,10 +99,19 @@ def materiales(sesion):
     return pres, notebooks, documentos
 
 
-def leer_calificaciones(sesion):
-    """Lee el CSV de calificaciones de una sesión: lista de (matrícula, calificación)."""
+def tablas_calificaciones(sesion):
+    """Tablas de calificaciones de una sesión: el campo admite una tabla o una lista de tablas."""
+    c = sesion.get("calificaciones")
+    if not c:
+        return []
+    return [c] if isinstance(c, dict) else list(c)
+
+
+def leer_calificaciones(sesion, c):
+    """Lee un CSV de calificaciones de una sesión: lista de (matrícula, calificación)."""
     n = sesion["numero"]
-    c = sesion["calificaciones"]
+    if not isinstance(c, dict):
+        raise Error(f"Sesión {n}: cada entrada de «calificaciones» debe ser una tabla con «titulo» y «archivo»")
     if "titulo" not in c or "archivo" not in c:
         raise Error(f"Sesión {n}: «calificaciones» necesita «titulo» y «archivo»")
     ruta = RAIZ / c["archivo"]
@@ -150,13 +160,13 @@ def tarjeta_sesion(s, unidad, pres, notebooks, documentos, curso):
                  f"{curso['rama']}/{ruta_url(nb)}")
         botones.append(boton("Abrir en Colab", colab, True, ' target="_blank" rel="noopener"'))
     notas = ""
-    if s.get("calificaciones"):
-        _, filas = leer_calificaciones(s)
+    for tabla in tablas_calificaciones(s):
+        _, filas = leer_calificaciones(s, tabla)
         cuerpo = "\n".join(f'            <tr><td>{html.escape(m)}</td><td class="num">{html.escape(c)}</td></tr>'
                            for m, c in filas)
         notas += f"""
         <details class="calificaciones">
-          <summary>{en_linea(s['calificaciones']['titulo'])}</summary>
+          <summary>{en_linea(tabla['titulo'])}</summary>
           <label>Busca tu matrícula: <input type="search" inputmode="numeric" autocomplete="off" placeholder="Matrícula"></label>
           <p class="sin-resultados" hidden>No se encontró esa matrícula.</p>
           <table class="tabla">
@@ -291,7 +301,7 @@ def pagina(datos, tarjetas_por_unidad):
 <footer>
   <div class="contenedor">{en_linea(c['pie'])}</div>
 </footer>
-{BUSCADOR if any(s.get("calificaciones") for s in datos["sesiones"]) else ""}
+{BUSCADOR if any(tablas_calificaciones(s) for s in datos["sesiones"]) else ""}
 </body>
 </html>
 """
@@ -376,7 +386,7 @@ def construir(salida):
         if s["unidad"] not in unidades:
             raise Error(f"Sesión {s['numero']}: la unidad {s['unidad']!r} no existe")
         pres, notebooks, documentos = materiales(s)
-        extra = [leer_calificaciones(s)[0]] if s.get("calificaciones") else []
+        extra = [leer_calificaciones(s, t)[0] for t in tablas_calificaciones(s)]
         for archivo in ([pres] if pres else []) + notebooks + [r for _, r in documentos] + extra:
             a_copiar.append(archivo)
             if not en_git(archivo):
